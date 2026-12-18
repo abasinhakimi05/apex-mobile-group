@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Account | Apex Mobile Group</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="stylesheet" href="portal.css">
+</head>
+<body>
+<header>
+  <nav>
+    <a href="index.html" class="logo"><img src="logo-icon.png" alt="Apex Mobile Group"><span>Apex Mobile Group</span></a>
+    <div class="nav-right" id="navRight"></div>
+  </nav>
+</header>
+
+<main>
+  <div class="wrap">
+    <div id="setupNotice"></div>
+    <div id="loading" class="empty">Loading your account…</div>
+
+    <div id="content" class="hidden">
+      <div class="page-head">
+        <span class="eyebrow">Trade Account</span>
+        <h1 id="hello">Your account</h1>
+        <p id="subhead"></p>
+      </div>
+      <div id="banners"></div>
+
+      <section class="panel" id="quotePanel">
+        <div class="panel-head">
+          <h2>Request pricing</h2>
+          <p>We reply within one business day.</p>
+        </div>
+        <form id="quoteForm" novalidate>
+          <div class="form-row">
+            <div class="field"><label for="qModel">Model</label><input id="qModel" name="model" required placeholder="e.g. iPhone 13"></div>
+            <div class="field"><label for="qStorage">Storage <span class="opt">(optional)</span></label><input id="qStorage" name="storage" placeholder="e.g. 128GB / 256GB"></div>
+          </div>
+          <div class="form-row">
+            <div class="field"><label for="qGrade">Grade</label><select id="qGrade" name="grade" required></select></div>
+            <div class="field"><label for="qQty">Quantity</label><input id="qQty" name="quantity" type="number" min="20" step="1" required placeholder="Minimum 20"></div>
+          </div>
+          <div class="field"><label for="qTarget">Target price per unit <span class="opt">(optional)</span></label><input id="qTarget" name="targetPrice" placeholder="e.g. $210"></div>
+          <div class="field"><label for="qNotes">Notes <span class="opt">(optional)</span></label><textarea id="qNotes" name="notes" placeholder="Colors, unlocked only, eSIM or physical SIM, shipping destination…"></textarea></div>
+          <button type="submit" class="btn btn-black" id="quoteBtn">Send request</button>
+          <div class="msg" id="quoteMsg" role="status"></div>
+        </form>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>Your requests</h2></div>
+        <ul class="req-list" id="reqList"></ul>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Business profile</h2>
+          <p>Keep this up to date so we can match you with the right stock.</p>
+        </div>
+        <form id="profileForm" novalidate>
+          <div class="fieldset-title">Company &amp; contact</div>
+          <div class="form-row">
+            <div class="field"><label for="businessName">Business name</label><input id="businessName" name="businessName" required></div>
+            <div class="field"><label for="contactName">Your name</label><input id="contactName" name="contactName" required></div>
+          </div>
+          <div class="form-row">
+            <div class="field"><label for="email">Email</label><input id="email" name="email" disabled></div>
+            <div class="field"><label for="phone">Phone / WhatsApp</label><input id="phone" name="phone" required></div>
+          </div>
+          <div class="form-row">
+            <div class="field"><label for="country">Country</label><input id="country" name="country" required></div>
+            <div class="field"><label for="city">City / state <span class="opt">(optional)</span></label><input id="city" name="city"></div>
+          </div>
+          <div class="field"><label for="website">Website or social page <span class="opt">(optional)</span></label><input id="website" name="website"></div>
+
+          <div class="fieldset-title">Business type</div>
+          <div class="field"><select id="businessType" name="businessType" required></select></div>
+
+          <div class="fieldset-title">Buying profile</div>
+          <div class="form-row">
+            <div class="field"><label for="monthlyVolume">Typical monthly volume</label><select id="monthlyVolume" name="monthlyVolume" required></select></div>
+            <div class="field"><label for="targetPrice">Target price range <span class="opt">(optional)</span></label><input id="targetPrice" name="targetPrice"></div>
+          </div>
+          <div class="field"><label for="models">Models you usually buy</label><input id="models" name="models" required></div>
+          <div class="field"><label>Grades you usually buy</label><div class="checks" id="gradeChecks"></div></div>
+          <div class="field"><label for="notes">Notes <span class="opt">(optional)</span></label><textarea id="notes" name="notes"></textarea></div>
+
+          <div class="fieldset-title">Business verification <span class="tag">Optional, recommended</span></div>
+          <div class="form-row">
+            <div class="field"><label for="licenseType">Document type</label><select id="licenseType" name="licenseType"></select></div>
+            <div class="field"><label for="licenseNumber">Number</label><input id="licenseNumber" name="licenseNumber"></div>
+          </div>
+          <button type="submit" class="btn btn-outline" id="profileBtn">Save changes</button>
+          <div class="msg" id="profileMsg" role="status"></div>
+        </form>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script type="module">
+import { configured, auth, db, $, esc, fmtDate, initHeader, notConfiguredNotice, fillOptions, fillChecks,
+  checkedValues, setChecked, showMsg, friendlyError, notifySales,
+  BUSINESS_TYPES, VOLUMES, GRADES, LICENSE_TYPES } from "./portal.js?v=2";
+import { onAuthStateChanged, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { doc, getDoc, updateDoc, addDoc, collection, query, where, getDocs, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+initHeader();
+const pf = $("#profileForm");
+fillOptions($("#businessType"), BUSINESS_TYPES, "Select one");
+fillOptions($("#monthlyVolume"), VOLUMES, "Select one");
+fillOptions($("#licenseType"), LICENSE_TYPES, "Select (optional)");
+fillOptions($("#qGrade"), GRADES, "Select grade");
+fillChecks($("#gradeChecks"), "grades", GRADES);
+
+let user = null;
+let profile = {};
+
+if (!configured) {
+  $("#loading").classList.add("hidden");
+  notConfiguredNotice($("#setupNotice"));
+} else {
+  onAuthStateChanged(auth, async u => {
+    if (!u) { location.replace("login.html"); return; }
+    if (!u.emailVerified) {
+      try { await u.reload(); if (u.emailVerified) await u.getIdToken(true); } catch (_) { /* use cached */ }
+    }
+    user = auth.currentUser;
+    try {
+      const snap = await getDoc(doc(db, "users", u.uid));
+      profile = snap.exists() ? snap.data() : {};
+      render();
+      await loadRequests();
+      $("#loading").classList.add("hidden");
+      $("#content").classList.remove("hidden");
+    } catch (err) {
+      console.error(err);
+      $("#loading").textContent = friendlyError(err);
+    }
+  });
+}
+
+function render() {
+  const first = (profile.contactName || user.displayName || "").split(" ")[0];
+  $("#hello").textContent = first ? `Welcome, ${first}` : "Your account";
+  $("#subhead").textContent = profile.businessName
+    ? `${profile.businessName}${profile.businessType ? " · " + profile.businessType : ""}` : "";
+  const banners = [];
+  if (new URLSearchParams(location.search).get("welcome")) {
+    banners.push(`<div class="notice">Your trade account is ready. Send your first pricing request below.</div>`);
+  }
+  if (!user.emailVerified) {
+    banners.push(`<div class="notice warn">Please confirm your email address. We sent a link to ${esc(user.email)}.
+      <a href="#" id="resendLink">Resend link</a></div>`);
+  }
+  if (!profile.licenseNumber) {
+    banners.push(`<div class="notice">Add your business license, tax ID or resale certificate in your profile below to get priority on stock and pricing.</div>`);
+  }
+  $("#banners").innerHTML = banners.join("");
+  const resend = $("#resendLink");
+  if (resend) resend.addEventListener("click", async e => {
+    e.preventDefault();
+    try { await sendEmailVerification(user); resend.textContent = "Sent. Check your inbox."; }
+    catch (err) { resend.textContent = friendlyError(err); }
+  });
+
+  ["businessName", "contactName", "phone", "country", "city", "website", "businessType", "monthlyVolume",
+   "targetPrice", "models", "notes", "licenseType", "licenseNumber"].forEach(k => {
+    if (pf.elements[k]) pf.elements[k].value = profile[k] || "";
+  });
+  pf.elements.email.value = user.email;
+  setChecked(pf, "grades", profile.grades || []);
+}
+
+async function loadRequests() {
+  const snap = await getDocs(query(collection(db, "quoteRequests"), where("uid", "==", user.uid)));
+  const rows = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0));
+  $("#reqList").innerHTML = rows.length ? rows.map(r => `
+    <li>
+      <div>
+        <h3>${esc(r.quantity)} × ${esc(r.model)}${r.storage ? " " + esc(r.storage) : ""} · Grade ${esc(r.grade)}</h3>
+        <div class="meta">${esc(fmtDate(r.createdAt))}${r.targetPrice ? " · Target " + esc(r.targetPrice) : ""}${r.notes ? " · " + esc(r.notes) : ""}</div>
+      </div>
+      <span class="pill ${esc((r.status || "New").toLowerCase())}">${esc(r.status || "New")}</span>
+    </li>`).join("") : `<li class="empty">No requests yet. Use the form above to request pricing.</li>`;
+}
+
+$("#quoteForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const qf = e.target;
+  const msg = $("#quoteMsg");
+  const f = Object.fromEntries(new FormData(qf).entries());
+  const qty = parseInt(f.quantity, 10);
+  if (!f.model.trim() || !f.grade || !qty) return showMsg(msg, "Please add the model, grade and quantity.", "error");
+  if (qty < 20) return showMsg(msg, "Our minimum order is 20 units.", "error");
+  const btn = $("#quoteBtn");
+  btn.disabled = true; showMsg(msg, "");
+  try {
+    const req = {
+      uid: user.uid, email: user.email, businessName: profile.businessName || "", contactName: profile.contactName || "",
+      phone: profile.phone || "", model: f.model.trim(), storage: (f.storage || "").trim(), grade: f.grade,
+      quantity: qty, targetPrice: (f.targetPrice || "").trim(), notes: (f.notes || "").trim(),
+      status: "New", createdAt: serverTimestamp()
+    };
+    await addDoc(collection(db, "quoteRequests"), req);
+    notifySales(`Quote request: ${qty} × ${req.model} (${req.businessName || user.email})`, {
+      Business: req.businessName, Contact: req.contactName, Email: user.email, Phone: req.phone,
+      Model: req.model, Storage: req.storage, Grade: req.grade, Quantity: qty,
+      "Target price": req.targetPrice, Notes: req.notes
+    });
+    qf.reset();
+    showMsg(msg, "Request sent. We'll get back to you within one business day.", "ok");
+    await loadRequests();
+  } catch (err) {
+    console.error(err);
+    showMsg(msg, friendlyError(err), "error");
+  } finally { btn.disabled = false; }
+});
+
+pf.addEventListener("submit", async e => {
+  e.preventDefault();
+  const msg = $("#profileMsg");
+  const f = Object.fromEntries(new FormData(pf).entries());
+  const grades = checkedValues(pf, "grades");
+  const required = ["businessName", "contactName", "phone", "country", "businessType", "monthlyVolume", "models"];
+  if (required.some(k => !String(f[k] || "").trim())) return showMsg(msg, "Please fill in all required fields.", "error");
+  if (!grades.length) return showMsg(msg, "Please select at least one grade.", "error");
+  const btn = $("#profileBtn");
+  btn.disabled = true; showMsg(msg, "");
+  const update = {
+    businessName: f.businessName.trim(), contactName: f.contactName.trim(), phone: f.phone.trim(),
+    country: f.country.trim(), city: (f.city || "").trim(), website: (f.website || "").trim(),
+    businessType: f.businessType, monthlyVolume: f.monthlyVolume, targetPrice: (f.targetPrice || "").trim(),
+    models: f.models.trim(), grades, notes: (f.notes || "").trim(),
+    licenseType: f.licenseType || "", licenseNumber: (f.licenseNumber || "").trim(), updatedAt: serverTimestamp()
+  };
+  try {
+    await updateDoc(doc(db, "users", user.uid), update);
+    const addedLicense = update.licenseNumber && update.licenseNumber !== profile.licenseNumber;
+    profile = { ...profile, ...update };
+    render();
+    showMsg(msg, "Saved.", "ok");
+    if (addedLicense) notifySales("Verification added: " + update.businessName, {
+      Business: update.businessName, Email: user.email, Document: `${update.licenseType || "Number"}: ${update.licenseNumber}`
+    });
+  } catch (err) {
+    console.error(err);
+    showMsg(msg, friendlyError(err), "error");
+  } finally { btn.disabled = false; }
+});
+</script>
+</body>
+</html>

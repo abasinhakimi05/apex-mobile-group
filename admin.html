@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Admin | Apex Mobile Group</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="stylesheet" href="portal.css">
+</head>
+<body>
+<header>
+  <nav>
+    <a href="index.html" class="logo"><img src="logo-icon.png" alt="Apex Mobile Group"><span>Apex Mobile Group</span></a>
+    <div class="nav-right" id="navRight"></div>
+  </nav>
+</header>
+
+<main>
+  <div class="wrap-wide">
+    <div id="setupNotice"></div>
+    <div id="gate" class="empty">Checking access…</div>
+
+    <div id="content" class="hidden">
+      <div class="page-head">
+        <span class="eyebrow">Admin</span>
+        <h1>Trade accounts</h1>
+        <p>Everyone who has registered, their business details and their quote requests.</p>
+      </div>
+
+      <div class="stats">
+        <div><b id="sMembers">0</b><span>Registered buyers</span></div>
+        <div><b id="sWeek">0</b><span>New in the last 7 days</span></div>
+        <div><b id="sVerified">0</b><span>Added verification</span></div>
+        <div><b id="sOpen">0</b><span>Open quote requests</span></div>
+      </div>
+
+      <div class="tabs">
+        <button class="active" data-tab="members">Buyers</button>
+        <button data-tab="requests">Quote requests</button>
+      </div>
+
+      <div id="tab-members">
+        <div class="toolbar">
+          <input id="mSearch" placeholder="Search name, business, email, phone, models…">
+          <select id="mType"><option value="">All business types</option></select>
+          <select id="mVolume"><option value="">Any volume</option></select>
+          <button class="btn btn-outline btn-small" id="mExport">Export CSV</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Joined</th><th>Business</th><th>Contact</th><th>Type</th><th>Location</th><th>Volume</th><th>Verified</th><th>Requests</th></tr></thead>
+            <tbody id="mBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="tab-requests" class="hidden">
+        <div class="toolbar">
+          <input id="rSearch" placeholder="Search business, model, email…">
+          <select id="rStatus"><option value="">All statuses</option></select>
+          <button class="btn btn-outline btn-small" id="rExport">Export CSV</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Date</th><th>Business</th><th>Request</th><th>Grade</th><th>Qty</th><th>Target</th><th>Notes</th><th>Status</th></tr></thead>
+            <tbody id="rBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script type="module">
+import { configured, auth, db, $, esc, fmtDate, initHeader, notConfiguredNotice, fillOptions,
+  isAdminUser, friendlyError, BUSINESS_TYPES, VOLUMES, STATUSES } from "./portal.js?v=2";
+import { onAuthStateChanged, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { collection, getDocs, doc, updateDoc, setDoc, serverTimestamp }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+initHeader();
+let members = [], requests = [], notes = {};
+const open = new Set();
+
+if (!configured) {
+  $("#gate").classList.add("hidden");
+  notConfiguredNotice($("#setupNotice"));
+} else {
+  onAuthStateChanged(auth, async user => {
+    if (!user) { location.replace("login.html?next=admin"); return; }
+    // Pick up a just-clicked confirmation link and refresh the sign-in token,
+    // otherwise the database still sees the old "not verified" token.
+    try { await user.reload(); await user.getIdToken(true); } catch (_) { /* offline: use cached */ }
+    user = auth.currentUser;
+    if (!isAdminUser(user)) {
+      if (user.emailVerified || !user.email) { $("#gate").textContent = "This page is only for Apex staff."; return; }
+      $("#gate").innerHTML = `Please verify your email address first, then reload this page.
+        <a href="#" id="verifyLink">Send verification email</a>`;
+      $("#verifyLink").addEventListener("click", async e => {
+        e.preventDefault();
+        try { await sendEmailVerification(user); e.target.textContent = "Sent. Check your inbox, click the link, then reload."; }
+        catch (err) { e.target.textContent = friendlyError(err); }
+      });
+      return;
+    }
+    try { await load(); }
+    catch (err) { console.error(err); $("#gate").textContent = friendlyError(err); }
+  });
+}
+
+async function load() {
+  const [u, r, n] = await Promise.all([
+    getDocs(collection(db, "users")), getDocs(collection(db, "quoteRequests")), getDocs(collection(db, "adminNotes"))
+  ]);
+  const byTime = (a, b) => (b.createdAt?.seconds || 0) - (a.createdAt?.seconds || 0);
+  members = u.docs.map(d => ({ id: d.id, ...d.data() })).sort(byTime);
+  requests = r.docs.map(d => ({ id: d.id, ...d.data() })).sort(byTime);
+  n.docs.forEach(d => { notes[d.id] = d.data().text || ""; });
+
+  const weekAgo = Date.now() / 1000 - 7 * 86400;
+  $("#sMembers").textContent = members.length;
+  $("#sWeek").textContent = members.filter(m => (m.createdAt?.seconds || 0) > weekAgo).length;
+  $("#sVerified").textContent = members.filter(m => m.licenseNumber).length;
+  $("#sOpen").textContent = requests.filter(q => (q.status || "New") === "New" || q.status === "Quoted").length;
+
+  fillOptions($("#mType"), BUSINESS_TYPES, "All business types");
+  fillOptions($("#mVolume"), VOLUMES, "Any volume");
+  fillOptions($("#rStatus"), STATUSES, "All statuses");
+  renderMembers(); renderRequests();
+  $("#gate").classList.add("hidden");
+  $("#content").classList.remove("hidden");
+}
+
+const text = m => Object.values(m).filter(v => typeof v === "string" || Array.isArray(v)).join(" ").toLowerCase();
+
+function filteredMembers() {
+  const q = $("#mSearch").value.trim().toLowerCase(), t = $("#mType").value, v = $("#mVolume").value;
+  return members.filter(m => (!q || text(m).includes(q)) && (!t || m.businessType === t) && (!v || m.monthlyVolume === v));
+}
+
+function renderMembers() {
+  const rows = filteredMembers();
+  const count = id => requests.filter(r => r.uid === id).length;
+  $("#mBody").innerHTML = rows.length ? rows.map(m => `
+    <tr class="row" data-id="${esc(m.id)}">
+      <td>${esc(fmtDate(m.createdAt))}</td>
+      <td><b>${esc(m.businessName)}</b></td>
+      <td>${esc(m.contactName)}<div class="muted">${esc(m.email)}</div><div class="muted">${esc(m.phone)}</div></td>
+      <td>${esc(m.businessType)}</td>
+      <td>${esc([m.city, m.country].filter(Boolean).join(", "))}</td>
+      <td>${esc(m.monthlyVolume)}</td>
+      <td>${m.licenseNumber ? "Yes" : '<span class="muted">No</span>'}</td>
+      <td>${count(m.id)}</td>
+    </tr>
+    ${open.has(m.id) ? detailRow(m) : ""}`).join("")
+    : `<tr><td colspan="8" class="empty">No buyers found.</td></tr>`;
+}
+
+function detailRow(m) {
+  const dl = (label, val) => `<div><dt>${label}</dt><dd>${esc(val) || '<span class="muted">—</span>'}</dd></div>`;
+  return `<tr class="detail"><td colspan="8">
+    <dl class="detail-grid">
+      ${dl("Models", m.models)}${dl("Grades", (m.grades || []).join(", "))}${dl("Target price", m.targetPrice)}
+      ${dl("Website / social", m.website)}${dl("Verification", m.licenseNumber ? `${m.licenseType || "Number"}: ${m.licenseNumber}` : "")}
+      ${dl("Last updated", fmtDate(m.updatedAt))}
+      <div style="grid-column:1/-1"><dt>Their notes</dt><dd>${esc(m.notes) || '<span class="muted">—</span>'}</dd></div>
+    </dl>
+    <div class="field" style="margin-top:12px">
+      <label>Private admin notes (buyers never see these)</label>
+      <textarea data-note="${esc(m.id)}">${esc(notes[m.id] || "")}</textarea>
+    </div>
+    <button class="btn btn-black btn-small" data-save="${esc(m.id)}">Save note</button>
+    <span class="muted" data-saved="${esc(m.id)}"></span>
+  </td></tr>`;
+}
+
+function filteredRequests() {
+  const q = $("#rSearch").value.trim().toLowerCase(), s = $("#rStatus").value;
+  return requests.filter(r => (!q || text(r).includes(q)) && (!s || (r.status || "New") === s));
+}
+
+function renderRequests() {
+  const rows = filteredRequests();
+  $("#rBody").innerHTML = rows.length ? rows.map(r => `
+    <tr>
+      <td>${esc(fmtDate(r.createdAt))}</td>
+      <td><b>${esc(r.businessName)}</b><div class="muted">${esc(r.email)}</div><div class="muted">${esc(r.phone)}</div></td>
+      <td>${esc(r.model)}${r.storage ? " " + esc(r.storage) : ""}</td>
+      <td>${esc(r.grade)}</td>
+      <td>${esc(r.quantity)}</td>
+      <td>${esc(r.targetPrice)}</td>
+      <td>${esc(r.notes)}</td>
+      <td><select data-status="${esc(r.id)}">${STATUSES.map(s =>
+        `<option${(r.status || "New") === s ? " selected" : ""}>${s}</option>`).join("")}</select></td>
+    </tr>`).join("")
+    : `<tr><td colspan="8" class="empty">No quote requests yet.</td></tr>`;
+}
+
+document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("active", x === b));
+  $("#tab-members").classList.toggle("hidden", b.dataset.tab !== "members");
+  $("#tab-requests").classList.toggle("hidden", b.dataset.tab !== "requests");
+}));
+["#mSearch", "#mType", "#mVolume"].forEach(s => $(s).addEventListener("input", renderMembers));
+["#rSearch", "#rStatus"].forEach(s => $(s).addEventListener("input", renderRequests));
+
+$("#mBody").addEventListener("click", async e => {
+  const save = e.target.closest("[data-save]");
+  if (save) {
+    const id = save.dataset.save;
+    const val = document.querySelector(`[data-note="${CSS.escape(id)}"]`).value;
+    const label = document.querySelector(`[data-saved="${CSS.escape(id)}"]`);
+    try {
+      await setDoc(doc(db, "adminNotes", id), { text: val, updatedAt: serverTimestamp() });
+      notes[id] = val; label.textContent = " Saved.";
+    } catch (err) { label.textContent = " " + friendlyError(err); }
+    return;
+  }
+  const row = e.target.closest("tr.row");
+  if (!row) return;
+  open.has(row.dataset.id) ? open.delete(row.dataset.id) : open.add(row.dataset.id);
+  renderMembers();
+});
+
+$("#rBody").addEventListener("change", async e => {
+  const sel = e.target.closest("[data-status]");
+  if (!sel) return;
+  const r = requests.find(x => x.id === sel.dataset.status);
+  try {
+    await updateDoc(doc(db, "quoteRequests", r.id), { status: sel.value });
+    r.status = sel.value;
+    $("#sOpen").textContent = requests.filter(q => (q.status || "New") === "New" || q.status === "Quoted").length;
+  } catch (err) { alert(friendlyError(err)); sel.value = r.status || "New"; }
+});
+
+function csv(rows, cols) {
+  const cell = v => `"${String(Array.isArray(v) ? v.join(", ") : (v ?? "")).replace(/"/g, '""')}"`;
+  const out = [cols.map(c => cell(c[0])).join(",")]
+    .concat(rows.map(r => cols.map(c => cell(c[1](r))).join(","))).join("\r\n");
+  return URL.createObjectURL(new Blob(["﻿" + out], { type: "text/csv" }));
+}
+function download(url, name) { const a = document.createElement("a"); a.href = url; a.download = name; a.click(); }
+
+$("#mExport").addEventListener("click", () => download(csv(filteredMembers(), [
+  ["Joined", m => fmtDate(m.createdAt)], ["Business", m => m.businessName], ["Contact", m => m.contactName],
+  ["Email", m => m.email], ["Phone", m => m.phone], ["Country", m => m.country], ["City", m => m.city],
+  ["Website", m => m.website], ["Business type", m => m.businessType], ["Monthly volume", m => m.monthlyVolume],
+  ["Models", m => m.models], ["Grades", m => m.grades], ["Target price", m => m.targetPrice],
+  ["Verification type", m => m.licenseType], ["Verification number", m => m.licenseNumber],
+  ["Their notes", m => m.notes], ["Admin notes", m => notes[m.id]]
+]), "apex-buyers.csv"));
+
+$("#rExport").addEventListener("click", () => download(csv(filteredRequests(), [
+  ["Date", r => fmtDate(r.createdAt)], ["Business", r => r.businessName], ["Contact", r => r.contactName],
+  ["Email", r => r.email], ["Phone", r => r.phone], ["Model", r => r.model], ["Storage", r => r.storage],
+  ["Grade", r => r.grade], ["Quantity", r => r.quantity], ["Target price", r => r.targetPrice],
+  ["Notes", r => r.notes], ["Status", r => r.status || "New"]
+]), "apex-quote-requests.csv"));
+</script>
+</body>
+</html>

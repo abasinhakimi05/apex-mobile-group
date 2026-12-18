@@ -1,0 +1,77 @@
+rules_version = '2';
+
+// Security rules for the Apex buyer accounts.
+// Paste this whole file into Firebase console > Firestore Database > Rules, then Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // Staff accounts. Must match ADMIN_EMAILS in firebase-config.js.
+    // The email must be verified, so nobody can claim it without owning the inbox.
+    function isAdmin() {
+      return signedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email in ['sales@apexmobilegroup.com'];
+    }
+
+    function shortString(v, max) {
+      return v is string && v.size() <= max;
+    }
+
+    function validProfile(d) {
+      return d.keys().hasOnly(['businessName', 'contactName', 'email', 'phone', 'country', 'city', 'website',
+                               'businessType', 'monthlyVolume', 'models', 'grades', 'targetPrice', 'notes',
+                               'licenseType', 'licenseNumber', 'createdAt', 'updatedAt'])
+        && shortString(d.businessName, 200) && d.businessName.size() > 0
+        && shortString(d.contactName, 200) && d.contactName.size() > 0
+        && shortString(d.phone, 60) && shortString(d.country, 100) && shortString(d.city, 100)
+        && shortString(d.website, 300) && shortString(d.businessType, 60) && shortString(d.monthlyVolume, 60)
+        && shortString(d.models, 500) && d.grades is list && d.grades.size() <= 10
+        && shortString(d.targetPrice, 100) && shortString(d.notes, 2000)
+        && shortString(d.licenseType, 60) && shortString(d.licenseNumber, 100);
+    }
+
+    // Buyer profiles: each buyer sees and edits only their own; staff see everyone.
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && request.auth.uid == uid
+        && validProfile(request.resource.data)
+        && request.resource.data.email == request.auth.token.email;
+      allow update: if signedIn() && request.auth.uid == uid
+        && validProfile(request.resource.data)
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isAdmin();
+    }
+
+    // Quote requests: buyers create and see their own; staff see all and set the status.
+    match /quoteRequests/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'businessName', 'contactName', 'phone', 'model',
+                                                 'storage', 'grade', 'quantity', 'targetPrice', 'notes',
+                                                 'status', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.status == 'New'
+        && request.resource.data.quantity is int && request.resource.data.quantity >= 20
+        && request.resource.data.quantity <= 100000
+        && shortString(request.resource.data.model, 120) && request.resource.data.model.size() > 0
+        && shortString(request.resource.data.storage, 60) && shortString(request.resource.data.grade, 20)
+        && shortString(request.resource.data.targetPrice, 60) && shortString(request.resource.data.notes, 2000)
+        && shortString(request.resource.data.businessName, 200) && shortString(request.resource.data.contactName, 200)
+        && shortString(request.resource.data.phone, 60);
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+      allow delete: if isAdmin();
+    }
+
+    // Private staff notes about a buyer. Buyers can never read these.
+    match /adminNotes/{uid} {
+      allow read, write: if isAdmin();
+    }
+  }
+}

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Open a Trade Account | Apex Mobile Group</title>
+<meta name="description" content="Open a free Apex Mobile Group trade account to request wholesale iPhone pricing and track your quotes.">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="stylesheet" href="portal.css">
+</head>
+<body>
+<header>
+  <nav>
+    <a href="index.html" class="logo"><img src="logo-icon.png" alt="Apex Mobile Group"><span>Apex Mobile Group</span></a>
+    <div class="nav-right" id="navRight"></div>
+  </nav>
+</header>
+
+<main>
+  <div class="wrap">
+    <div class="page-head">
+      <span class="eyebrow">Trade Account</span>
+      <h1>Open a trade account</h1>
+      <p>For repair shops, refurbishers, resellers and distributors. Set up your business profile once, then request pricing and track every quote in one place.</p>
+    </div>
+
+    <div id="setupNotice"></div>
+
+    <form class="panel" id="registerForm" novalidate>
+      <div class="fieldset-title">Company &amp; contact</div>
+      <div class="form-row">
+        <div class="field"><label for="businessName">Business name</label><input id="businessName" name="businessName" required autocomplete="organization"></div>
+        <div class="field"><label for="contactName">Your name</label><input id="contactName" name="contactName" required autocomplete="name"></div>
+      </div>
+      <div class="form-row">
+        <div class="field"><label for="email">Business email</label><input id="email" name="email" type="email" required autocomplete="email"></div>
+        <div class="field"><label for="phone">Phone / WhatsApp</label><input id="phone" name="phone" type="tel" required autocomplete="tel"></div>
+      </div>
+      <div class="form-row">
+        <div class="field"><label for="country">Country</label><input id="country" name="country" required autocomplete="country-name"></div>
+        <div class="field"><label for="city">City / state <span class="opt">(optional)</span></label><input id="city" name="city" autocomplete="address-level2"></div>
+      </div>
+      <div class="field"><label for="website">Website or social page <span class="opt">(optional)</span></label><input id="website" name="website" placeholder="https://"></div>
+      <div class="form-row">
+        <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" minlength="8" required autocomplete="new-password"></div>
+        <div class="field"><label for="password2">Confirm password</label><input id="password2" name="password2" type="password" minlength="8" required autocomplete="new-password"></div>
+      </div>
+
+      <div class="fieldset-title">Business type</div>
+      <div class="field"><label for="businessType">What best describes your business?</label><select id="businessType" name="businessType" required></select></div>
+
+      <div class="fieldset-title">Buying profile</div>
+      <div class="form-row">
+        <div class="field"><label for="monthlyVolume">Typical monthly volume</label><select id="monthlyVolume" name="monthlyVolume" required></select></div>
+        <div class="field"><label for="targetPrice">Target price range <span class="opt">(optional)</span></label><input id="targetPrice" name="targetPrice" placeholder="e.g. $180–$220 per unit"></div>
+      </div>
+      <div class="field"><label for="models">Models you usually buy</label><input id="models" name="models" required placeholder="e.g. iPhone 13, 14, 15 Pro (128GB / 256GB)"></div>
+      <div class="field"><label>Grades you usually buy</label><div class="checks" id="gradeChecks"></div></div>
+      <div class="field"><label for="notes">Anything else we should know? <span class="opt">(optional)</span></label><textarea id="notes" name="notes" placeholder="Unlocked only, eSIM or physical SIM, shipping destination…"></textarea></div>
+
+      <div class="fieldset-title">Business verification <span class="tag">Optional, recommended</span></div>
+      <p class="fieldset-hint">Verified businesses get priority on stock and pricing. You can add this later from your account.</p>
+      <div class="form-row">
+        <div class="field"><label for="licenseType">Document type</label><select id="licenseType" name="licenseType"></select></div>
+        <div class="field"><label for="licenseNumber">Number</label><input id="licenseNumber" name="licenseNumber" placeholder="License, EIN, resale or VAT number"></div>
+      </div>
+
+      <button type="submit" class="btn btn-black btn-block" id="submitBtn">Create account</button>
+      <div class="msg" id="formMsg" role="status"></div>
+      <p class="form-note">Already have an account? <a href="login.html">Sign in</a></p>
+    </form>
+  </div>
+</main>
+
+<script type="module">
+import { configured, auth, db, $, initHeader, notConfiguredNotice, fillOptions, fillChecks, checkedValues,
+  showMsg, friendlyError, notifySales, settle, BUSINESS_TYPES, VOLUMES, GRADES, LICENSE_TYPES } from "./portal.js?v=2";
+import { createUserWithEmailAndPassword, updateProfile, sendEmailVerification }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+initHeader();
+const form = $("#registerForm");
+fillOptions($("#businessType"), BUSINESS_TYPES, "Select one");
+fillOptions($("#monthlyVolume"), VOLUMES, "Select one");
+fillOptions($("#licenseType"), LICENSE_TYPES, "Select (optional)");
+fillChecks($("#gradeChecks"), "grades", GRADES);
+
+if (!configured) {
+  notConfiguredNotice($("#setupNotice"));
+  $("#submitBtn").disabled = true;
+}
+
+form.addEventListener("submit", async e => {
+  e.preventDefault();
+  const msg = $("#formMsg");
+  const f = Object.fromEntries(new FormData(form).entries());
+  const grades = checkedValues(form, "grades");
+  const required = ["businessName", "contactName", "email", "phone", "country", "password", "businessType", "monthlyVolume", "models"];
+  const missing = required.filter(k => !String(f[k] || "").trim());
+  if (missing.length) {
+    showMsg(msg, "Please fill in all required fields.", "error");
+    form.querySelector(`[name="${missing[0]}"]`).focus();
+    return;
+  }
+  if (f.password.length < 8) return showMsg(msg, "Please use a password with at least 8 characters.", "error");
+  if (f.password !== f.password2) return showMsg(msg, "The two passwords don't match.", "error");
+  if (!grades.length) return showMsg(msg, "Please select at least one grade.", "error");
+
+  const btn = $("#submitBtn");
+  btn.disabled = true; btn.textContent = "Creating account…"; showMsg(msg, "");
+  try {
+    const email = f.email.trim().toLowerCase();
+    const cred = await createUserWithEmailAndPassword(auth, email, f.password);
+    await updateProfile(cred.user, { displayName: f.contactName.trim() });
+    const profile = {
+      businessName: f.businessName.trim(), contactName: f.contactName.trim(), email,
+      phone: f.phone.trim(), country: f.country.trim(), city: (f.city || "").trim(),
+      website: (f.website || "").trim(), businessType: f.businessType, monthlyVolume: f.monthlyVolume,
+      models: f.models.trim(), grades, targetPrice: (f.targetPrice || "").trim(), notes: (f.notes || "").trim(),
+      licenseType: f.licenseType || "", licenseNumber: (f.licenseNumber || "").trim(),
+      createdAt: serverTimestamp(), updatedAt: serverTimestamp()
+    };
+    await setDoc(doc(db, "users", cred.user.uid), profile);
+    btn.textContent = "Finishing up…";
+    const verify = sendEmailVerification(cred.user).catch(err => console.error("verification email", err));
+    const salesEmail = notifySales("New trade account: " + profile.businessName, {
+      Business: profile.businessName, Contact: profile.contactName, Email: email, Phone: profile.phone,
+      Location: [profile.city, profile.country].filter(Boolean).join(", "), Type: profile.businessType,
+      "Monthly volume": profile.monthlyVolume, Models: profile.models, Grades: grades,
+      "Target price": profile.targetPrice, Verification: profile.licenseNumber
+        ? `${profile.licenseType || "Number"}: ${profile.licenseNumber}` : "Not provided",
+      Notes: profile.notes
+    });
+    await settle([verify, salesEmail]);
+    location.href = "account.html?welcome=1";
+  } catch (err) {
+    console.error(err);
+    showMsg(msg, friendlyError(err), "error");
+    btn.disabled = false; btn.textContent = "Create account";
+  }
+});
+</script>
+</body>
+</html>

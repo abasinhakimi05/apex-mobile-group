@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sign In | Apex Mobile Group</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="stylesheet" href="portal.css">
+</head>
+<body>
+<header>
+  <nav>
+    <a href="index.html" class="logo"><img src="logo-icon.png" alt="Apex Mobile Group"><span>Apex Mobile Group</span></a>
+    <div class="nav-right" id="navRight"></div>
+  </nav>
+</header>
+
+<main>
+  <div class="wrap" style="max-width:440px">
+    <div class="page-head">
+      <span class="eyebrow">Trade Account</span>
+      <h1 id="title">Sign in</h1>
+      <p id="subtitle">Access your trade account and quote requests.</p>
+    </div>
+    <div id="setupNotice"></div>
+
+    <form class="panel" id="loginForm" novalidate>
+      <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" required autocomplete="email"></div>
+      <div class="field" id="pwField"><label for="password">Password</label><input id="password" name="password" type="password" required autocomplete="current-password"></div>
+      <button type="submit" class="btn btn-black btn-block" id="submitBtn">Sign in</button>
+      <div class="msg" id="formMsg" role="status"></div>
+      <p class="form-note"><a href="#" id="toggleReset">Forgot your password?</a></p>
+      <p class="form-note">New to Apex? <a href="register.html">Open a trade account</a></p>
+    </form>
+  </div>
+</main>
+
+<script type="module">
+import { configured, auth, $, initHeader, notConfiguredNotice, showMsg, friendlyError, isAdminUser } from "./portal.js?v=2";
+import { signInWithEmailAndPassword, sendPasswordResetEmail, onAuthStateChanged }
+  from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+initHeader();
+const form = $("#loginForm");
+const msg = $("#formMsg");
+const btn = $("#submitBtn");
+let resetMode = false;
+const next = new URLSearchParams(location.search).get("next");
+
+if (!configured) {
+  notConfiguredNotice($("#setupNotice"));
+  btn.disabled = true;
+} else {
+  onAuthStateChanged(auth, user => {
+    if (user && !resetMode && !form.dataset.busy) location.replace(next === "admin" && isAdminUser(user) ? "admin.html" : "account.html");
+  });
+}
+
+$("#toggleReset").addEventListener("click", e => {
+  e.preventDefault();
+  resetMode = !resetMode;
+  $("#pwField").classList.toggle("hidden", resetMode);
+  $("#title").textContent = resetMode ? "Reset your password" : "Sign in";
+  $("#subtitle").textContent = resetMode ? "Enter your email and we'll send you a reset link." : "Access your trade account and quote requests.";
+  btn.textContent = resetMode ? "Send reset link" : "Sign in";
+  e.target.textContent = resetMode ? "Back to sign in" : "Forgot your password?";
+  showMsg(msg, "");
+});
+
+form.addEventListener("submit", async e => {
+  e.preventDefault();
+  const email = $("#email").value.trim().toLowerCase();
+  if (!email) return showMsg(msg, "Please enter your email.", "error");
+  form.dataset.busy = "1";
+  btn.disabled = true;
+  try {
+    if (resetMode) {
+      await sendPasswordResetEmail(auth, email);
+      showMsg(msg, "If an account exists for that email, a reset link is on its way.", "ok");
+    } else {
+      const pw = $("#password").value;
+      if (!pw) { showMsg(msg, "Please enter your password.", "error"); return; }
+      const cred = await signInWithEmailAndPassword(auth, email, pw);
+      location.href = next === "admin" && isAdminUser(cred.user) ? "admin.html" : "account.html";
+    }
+  } catch (err) {
+    console.error(err);
+    showMsg(msg, resetMode ? "If an account exists for that email, a reset link is on its way." : friendlyError(err), resetMode ? "ok" : "error");
+  } finally {
+    btn.disabled = false;
+    delete form.dataset.busy;
+  }
+});
+</script>
+</body>
+</html>
