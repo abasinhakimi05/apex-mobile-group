@@ -69,6 +69,17 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // Live stock list. Any buyer with a confirmed email can read it; only staff can change it.
+    match /stock/{id} {
+      allow read: if isAdmin() || (signedIn() && request.auth.token.email_verified == true);
+      allow write: if isAdmin();
+    }
+
+    // Staff-only settings, such as pricing. Buyers can never read these.
+    match /settings/{id} {
+      allow read, write: if isAdmin();
+    }
+
     // Private staff notes about a buyer. Buyers can never read these.
     match /adminNotes/{uid} {
       allow read, write: if isAdmin();

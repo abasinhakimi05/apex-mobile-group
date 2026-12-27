@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>My Account | Apex Mobile Group</title>
 <link rel="icon" type="image/png" href="favicon.png">
-<link rel="stylesheet" href="portal.css">
+<link rel="stylesheet" href="portal.css?v=3">
 </head>
 <body>
 <header>
@@ -103,7 +103,7 @@
 <script type="module">
 import { configured, auth, db, $, esc, fmtDate, initHeader, notConfiguredNotice, fillOptions, fillChecks,
   checkedValues, setChecked, showMsg, friendlyError, notifySales,
-  BUSINESS_TYPES, VOLUMES, GRADES, LICENSE_TYPES } from "./portal.js?v=2";
+  BUSINESS_TYPES, VOLUMES, GRADES, LICENSE_TYPES } from "./portal.js?v=3";
 import { onAuthStateChanged, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, getDoc, updateDoc, addDoc, collection, query, where, getDocs, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -115,6 +115,14 @@ fillOptions($("#monthlyVolume"), VOLUMES, "Select one");
 fillOptions($("#licenseType"), LICENSE_TYPES, "Select (optional)");
 fillOptions($("#qGrade"), GRADES, "Select grade");
 fillChecks($("#gradeChecks"), "grades", GRADES);
+
+// Arriving from the live stock page: fill in the phone the buyer picked.
+const picked = new URLSearchParams(location.search);
+if (picked.get("model")) {
+  $("#qModel").value = picked.get("model").slice(0, 120);
+  $("#qStorage").value = (picked.get("storage") || "").slice(0, 60);
+  if (GRADES.includes(picked.get("grade"))) $("#qGrade").value = picked.get("grade");
+}
 
 let user = null;
 let profile = {};
@@ -150,7 +158,7 @@ function render() {
     ? `${profile.businessName}${profile.businessType ? " · " + profile.businessType : ""}` : "";
   const banners = [];
   if (new URLSearchParams(location.search).get("welcome")) {
-    banners.push(`<div class="notice">Your trade account is ready. Send your first pricing request below.</div>`);
+    banners.push(`<div class="notice">Your trade account is ready. <a href="stock.html">See live stock and pricing</a>, or send a request below.</div>`);
   }
   if (!user.emailVerified) {
     banners.push(`<div class="notice warn">Please confirm your email address. We sent a link to ${esc(user.email)}.

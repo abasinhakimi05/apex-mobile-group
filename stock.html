@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Live Stock | Apex Mobile Group</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="stylesheet" href="portal.css?v=3">
+</head>
+<body>
+<header>
+  <nav>
+    <a href="index.html" class="logo"><img src="logo-icon.png" alt="Apex Mobile Group"><span>Apex Mobile Group</span></a>
+    <div class="nav-right" id="navRight"></div>
+  </nav>
+</header>
+
+<main>
+  <div class="wrap-wide">
+    <div id="setupNotice"></div>
+    <div id="gate" class="empty">Loading live stock…</div>
+
+    <div id="content" class="hidden">
+      <div class="page-head">
+        <span class="eyebrow">Members only</span>
+        <h1>Live stock</h1>
+        <p>Current wholesale availability and pricing, per unit in USD. Minimum order 20 units, mixed models are fine.</p>
+        <p class="ship-line">Free worldwide shipping on every order</p>
+      </div>
+      <p class="stock-updated" id="updated"></p>
+      <div id="staleNotice"></div>
+
+      <div class="tabs" id="gradeTabs" role="tablist"></div>
+      <div class="toolbar">
+        <input id="q" type="search" placeholder="Search model or storage, e.g. 14 Pro 128" aria-label="Search stock">
+      </div>
+      <div class="table-wrap">
+        <table class="stock-table">
+          <thead><tr><th>Model</th><th class="col-storage">Storage</th><th class="num">Qty</th><th class="num">Price</th><th></th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="form-note">Stock moves quickly. Prices and quantities are confirmed on your quote.</p>
+    </div>
+  </div>
+</main>
+
+<script type="module">
+import { configured, auth, db, $, esc, initHeader, notConfiguredNotice, friendlyError } from "./portal.js?v=3";
+import { GRADE_ORDER } from "./stock-list.js?v=1";
+import { onAuthStateChanged, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+initHeader();
+const STALE_HOURS = 48;
+let items = [], updatedAt = null, grade = GRADE_ORDER[0], stop = null;
+
+if (!configured) {
+  $("#gate").classList.add("hidden");
+  notConfiguredNotice($("#setupNotice"));
+} else {
+  onAuthStateChanged(auth, async user => {
+    if (stop) { stop(); stop = null; }
+    if (!user) { location.replace("login.html?next=stock"); return; }
+    // Pick up a just-clicked confirmation link before asking the database.
+    if (!user.emailVerified) {
+      try { await user.reload(); if (auth.currentUser.emailVerified) await auth.currentUser.getIdToken(true); } catch (_) { /* use cached */ }
+    }
+    if (!auth.currentUser.emailVerified) return askToVerify(auth.currentUser);
+    // Stays connected, so an open page updates by itself when a new list is published.
+    stop = onSnapshot(doc(db, "stock", "current"), snap => {
+      if (!snap.exists()) { showGate("The stock list is being prepared. Please check back shortly."); return; }
+      const d = snap.data({ serverTimestamps: "estimate" });
+      items = d.items || [];
+      updatedAt = d.updatedAt ? d.updatedAt.toDate() : null;
+      if (!items.some(i => i.grade === grade)) grade = GRADE_ORDER.find(g => items.some(i => i.grade === g)) || grade;
+      render();
+      $("#gate").classList.add("hidden");
+      $("#content").classList.remove("hidden");
+    }, err => { console.error(err); showGate(friendlyError(err)); });
+  });
+}
+
+function showGate(text) {
+  $("#gate").textContent = text;
+  $("#gate").classList.remove("hidden");
+  $("#content").classList.add("hidden");
+}
+
+function askToVerify(user) {
+  showGate("");
+  $("#gate").innerHTML = `<div class="panel" style="max-width:520px;margin:0 auto">
+    <h2>Confirm your email to see live stock</h2>
+    <p class="muted" style="margin-bottom:18px">We sent a link to ${esc(user.email)}. Click it, then reload this page. Check your spam folder if you can't find it.</p>
+    <button class="btn btn-black" id="reloadBtn">I've confirmed it</button>
+    <button class="btn btn-outline" id="resendBtn">Resend link</button></div>`;
+  $("#reloadBtn").addEventListener("click", () => location.reload());
+  $("#resendBtn").addEventListener("click", async e => {
+    e.target.disabled = true;
+    try { await sendEmailVerification(user); e.target.textContent = "Sent"; }
+    catch (err) { e.target.textContent = "Try again shortly"; console.error(err); }
+  });
+}
+
+function ago(date) {
+  const min = Math.max(0, Math.round((Date.now() - date) / 60000));
+  if (min < 1) return "just now";
+  if (min < 60) return `${min} minute${min === 1 ? "" : "s"} ago`;
+  const h = Math.round(min / 60);
+  if (h < 48) return `${h} hour${h === 1 ? "" : "s"} ago`;
+  return `${Math.round(h / 24)} days ago`;
+}
+
+function renderUpdated() {
+  if (!updatedAt) { $("#updated").textContent = ""; return; }
+  $("#updated").textContent = `Updated ${ago(updatedAt)} · ${updatedAt.toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}`;
+  $("#staleNotice").innerHTML = Date.now() - updatedAt > STALE_HOURS * 3600000
+    ? `<div class="notice warn">This list hasn't changed in a couple of days. Please ask us to confirm today's price before ordering.</div>` : "";
+}
+
+const GRADE_LABEL = { "A/A-": "Grade A/A-", "AB": "Grade AB", "CD": "Grade CD" };
+
+function render() {
+  renderUpdated();
+  $("#gradeTabs").innerHTML = GRADE_ORDER.filter(g => items.some(i => i.grade === g)).map(g =>
+    `<button role="tab" aria-selected="${g === grade}" class="${g === grade ? "active" : ""}" data-grade="${esc(g)}">${esc(GRADE_LABEL[g])}</button>`).join("");
+  const words = $("#q").value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const rows = items.filter(i => {
+    if (i.grade !== grade) return false;
+    const parts = `${i.model} ${i.storage} ${i.locked ? "locked" : ""}`.toLowerCase().split(/\s+/);
+    return words.every(w => parts.some(p => p.startsWith(w)));
+  });
+  $("#rows").innerHTML = rows.length ? rows.map(i => {
+    const link = "account.html?" + new URLSearchParams({
+      model: i.model + (i.locked ? " (locked)" : "") + (i.psim ? " (physical SIM)" : ""),
+      storage: i.storage, grade: i.grade === "A/A-" ? "A" : i.grade
+    });
+    return `<tr>
+      <td><b>${esc(i.model)}</b> <span class="only-small">${esc(i.storage)}</span>${i.locked ? ' <span class="pill">Locked</span>' : ""}${i.psim ? ' <span class="pill">Physical SIM</span>' : ""}</td>
+      <td class="col-storage">${esc(i.storage)}</td>
+      <td class="num">${esc(i.qty.toLocaleString("en-US"))}${i.more ? "+" : ""}</td>
+      <td class="num"><b>$${esc(i.price.toLocaleString("en-US"))}</b></td>
+      <td class="num"><a class="btn btn-outline btn-small" href="${esc(link)}">Request</a></td>
+    </tr>`;
+  }).join("") : `<tr><td colspan="5" class="empty">Nothing matches that in this grade. Try another grade or a shorter search.</td></tr>`;
+}
+
+$("#q").addEventListener("input", render);
+$("#gradeTabs").addEventListener("click", e => {
+  const b = e.target.closest("[data-grade]");
+  if (b) { grade = b.dataset.grade; render(); }
+});
+setInterval(renderUpdated, 60000);
+</script>
+</body>
+</html>

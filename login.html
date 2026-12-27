@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Sign In | Apex Mobile Group</title>
 <link rel="icon" type="image/png" href="favicon.png">
-<link rel="stylesheet" href="portal.css">
+<link rel="stylesheet" href="portal.css?v=3">
 </head>
 <body>
 <header>
@@ -36,7 +36,7 @@
 </main>
 
 <script type="module">
-import { configured, auth, $, initHeader, notConfiguredNotice, showMsg, friendlyError, isAdminUser } from "./portal.js?v=2";
+import { configured, auth, $, initHeader, notConfiguredNotice, showMsg, friendlyError, isAdminUser } from "./portal.js?v=3";
 import { signInWithEmailAndPassword, sendPasswordResetEmail, onAuthStateChanged }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
@@ -46,13 +46,15 @@ const msg = $("#formMsg");
 const btn = $("#submitBtn");
 let resetMode = false;
 const next = new URLSearchParams(location.search).get("next");
+const landing = user => next === "admin" && isAdminUser(user) ? "admin.html" : next === "stock" ? "stock.html" : "account.html";
+if (next === "stock") $("#subtitle").textContent = "Sign in or open a free trade account to see live stock and pricing.";
 
 if (!configured) {
   notConfiguredNotice($("#setupNotice"));
   btn.disabled = true;
 } else {
   onAuthStateChanged(auth, user => {
-    if (user && !resetMode && !form.dataset.busy) location.replace(next === "admin" && isAdminUser(user) ? "admin.html" : "account.html");
+    if (user && !resetMode && !form.dataset.busy) location.replace(landing(user));
   });
 }
 
@@ -81,7 +83,7 @@ form.addEventListener("submit", async e => {
       const pw = $("#password").value;
       if (!pw) { showMsg(msg, "Please enter your password.", "error"); return; }
       const cred = await signInWithEmailAndPassword(auth, email, pw);
-      location.href = next === "admin" && isAdminUser(cred.user) ? "admin.html" : "account.html";
+      location.href = landing(cred.user);
     }
   } catch (err) {
     console.error(err);

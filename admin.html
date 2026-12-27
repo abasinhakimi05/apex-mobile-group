@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>Admin | Apex Mobile Group</title>
 <link rel="icon" type="image/png" href="favicon.png">
-<link rel="stylesheet" href="portal.css">
+<link rel="stylesheet" href="portal.css?v=3">
 </head>
 <body>
 <header>
@@ -38,6 +38,7 @@
       <div class="tabs">
         <button class="active" data-tab="members">Buyers</button>
         <button data-tab="requests">Quote requests</button>
+        <button data-tab="stock">Stock list</button>
       </div>
 
       <div id="tab-members">
@@ -68,15 +69,33 @@
           </table>
         </div>
       </div>
+
+      <div id="tab-stock" class="hidden">
+        <div class="panel">
+          <div class="panel-head"><h2>Update the live stock list</h2><p id="sCurrent"></p></div>
+          <div class="field" style="max-width:240px"><label for="sMarkup">Added to every price ($)</label><input id="sMarkup" type="number" min="0" step="1"></div>
+          <div class="field"><label for="sText">Paste the full list</label><textarea id="sText" style="min-height:220px;font-family:ui-monospace,Consolas,monospace;font-size:0.82rem"></textarea></div>
+          <button class="btn btn-outline" id="sPreview">Check list</button>
+          <button class="btn btn-black" id="sPublish" disabled>Publish to buyers</button>
+          <div class="msg" id="sMsg" role="status" style="text-align:left"></div>
+        </div>
+        <div class="table-wrap hidden" id="sTable">
+          <table>
+            <thead><tr><th>Grade</th><th>Model</th><th>Storage</th><th class="num">Available</th><th class="num">Buyer price</th></tr></thead>
+            <tbody id="sBody"></tbody>
+          </table>
+        </div>
+      </div>
     </div>
   </div>
 </main>
 
 <script type="module">
 import { configured, auth, db, $, esc, fmtDate, initHeader, notConfiguredNotice, fillOptions,
-  isAdminUser, friendlyError, BUSINESS_TYPES, VOLUMES, STATUSES } from "./portal.js?v=2";
+  isAdminUser, friendlyError, showMsg, BUSINESS_TYPES, VOLUMES, STATUSES } from "./portal.js?v=3";
 import { onAuthStateChanged, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { collection, getDocs, doc, updateDoc, setDoc, serverTimestamp }
+import { parseList } from "./stock-list.js?v=1";
+import { collection, getDocs, getDoc, doc, updateDoc, setDoc, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 initHeader();
@@ -201,7 +220,56 @@ document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click
   document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("active", x === b));
   $("#tab-members").classList.toggle("hidden", b.dataset.tab !== "members");
   $("#tab-requests").classList.toggle("hidden", b.dataset.tab !== "requests");
+  $("#tab-stock").classList.toggle("hidden", b.dataset.tab !== "stock");
+  if (b.dataset.tab === "stock") loadStock().catch(err => { console.error(err); showMsg($("#sMsg"), friendlyError(err), "error"); });
 }));
+// ---- Stock list: paste, check, publish. Buyers only ever receive the final price. ----
+let checked = null, liveCount = 0;
+
+async function loadStock() {
+  const [cur, set] = await Promise.all([getDoc(doc(db, "stock", "current")), getDoc(doc(db, "settings", "pricing"))]);
+  if (set.exists() && !$("#sMarkup").value) $("#sMarkup").value = set.data().markup;
+  liveCount = cur.exists() ? (cur.data().items || []).length : 0;
+  $("#sCurrent").textContent = cur.exists()
+    ? `Live now: ${liveCount} lines, published ${cur.data().updatedAt?.toDate().toLocaleString() || ""}` : "Nothing published yet.";
+}
+
+function resetCheck() { checked = null; $("#sPublish").disabled = true; }
+["#sText", "#sMarkup"].forEach(s => $(s).addEventListener("input", resetCheck));
+
+$("#sPreview").addEventListener("click", () => {
+  resetCheck();
+  const markup = $("#sMarkup").value === "" ? NaN : Number($("#sMarkup").value);
+  let r;
+  try { r = parseList($("#sText").value, markup); }
+  catch (err) { return showMsg($("#sMsg"), err.message, "error"); }
+  $("#sBody").innerHTML = r.items.map(i => `<tr><td>${esc(i.grade)}</td><td>${esc(i.model)}${i.locked ? " (locked)" : ""}${i.psim ? " (physical SIM)" : ""}</td>
+    <td>${esc(i.storage)}</td><td class="num">${esc(i.qty)}${i.more ? "+" : ""}</td><td class="num">$${esc(i.price)}</td></tr>`).join("");
+  $("#sTable").classList.toggle("hidden", !r.items.length);
+  const stop = [];
+  if (r.missing.length) stop.push(`No phones found for grade ${r.missing.join(", ")}. Paste the full list.`);
+  if (r.problems.length) stop.push(`Couldn't read ${r.problems.length} line(s): ${r.problems.slice(0, 3).join(" / ")}`);
+  if (liveCount && r.items.length < liveCount / 2) stop.push(`Only ${r.items.length} lines, but ${liveCount} are live now. Part of the list may be missing.`);
+  if (stop.length) return showMsg($("#sMsg"), "Not ready to publish. " + stop.join(" "), "error");
+  checked = { items: r.items, markup, listDate: r.listDate };
+  $("#sPublish").disabled = false;
+  showMsg($("#sMsg"), `Ready: ${r.items.length} lines (A/A- ${r.counts["A/A-"]}, AB ${r.counts.AB}, CD ${r.counts.CD}), list dated ${r.listDate || "unknown"}, $${markup} added to each. ${r.skipped} ungraded lines left out.`, "ok");
+});
+
+$("#sPublish").addEventListener("click", async () => {
+  if (!checked) return;
+  const { items, markup, listDate } = checked;
+  $("#sPublish").disabled = true;
+  try {
+    await setDoc(doc(db, "settings", "pricing"), { markup, updatedAt: serverTimestamp() });
+    await setDoc(doc(db, "stock", "current"), { items, listDate, updatedAt: serverTimestamp() });
+    resetCheck();
+    $("#sText").value = "";
+    await loadStock();
+    showMsg($("#sMsg"), `Published. ${items.length} lines are live for buyers.`, "ok");
+  } catch (err) { console.error(err); showMsg($("#sMsg"), friendlyError(err), "error"); $("#sPublish").disabled = false; }
+});
+
 ["#mSearch", "#mType", "#mVolume"].forEach(s => $(s).addEventListener("input", renderMembers));
 ["#rSearch", "#rStatus"].forEach(s => $(s).addEventListener("input", renderRequests));
 

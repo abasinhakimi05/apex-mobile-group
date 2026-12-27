@@ -105,6 +105,7 @@ export function initHeader() {
       right.innerHTML =
         `<span class="who">${esc(user.email)}</span>` +
         (isAdminUser(user) ? `<a href="admin.html">Admin</a>` : "") +
+        `<a href="stock.html">Live stock</a>` +
         `<a href="account.html">My account</a>` +
         `<a href="#" id="signOutLink">Sign out</a>`;
       $("#signOutLink").addEventListener("click", async e => {
