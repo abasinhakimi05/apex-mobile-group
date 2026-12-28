@@ -48,7 +48,7 @@
 </main>
 
 <script type="module">
-import { configured, auth, db, $, esc, initHeader, notConfiguredNotice, friendlyError } from "./portal.js?v=3";
+import { configured, auth, db, $, esc, initHeader, notConfiguredNotice, friendlyError } from "./portal.js?v=4";
 import { GRADE_ORDER } from "./stock-list.js?v=1";
 import { onAuthStateChanged, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -135,7 +135,7 @@ function render() {
   $("#rows").innerHTML = rows.length ? rows.map(i => {
     const link = "account.html?" + new URLSearchParams({
       model: i.model + (i.locked ? " (locked)" : "") + (i.psim ? " (physical SIM)" : ""),
-      storage: i.storage, grade: i.grade === "A/A-" ? "A" : i.grade
+      storage: i.storage, grade: i.grade
     });
     return `<tr>
       <td><b>${esc(i.model)}</b> <span class="only-small">${esc(i.storage)}</span>${i.locked ? ' <span class="pill">Locked</span>' : ""}${i.psim ? ' <span class="pill">Physical SIM</span>' : ""}</td>

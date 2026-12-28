@@ -16,7 +16,7 @@ export const BUSINESS_TYPES = [
   "Wholesaler / distributor", "Exporter", "Other"
 ];
 export const VOLUMES = ["20–49 units / month", "50–99 units / month", "100–499 units / month", "500+ units / month"];
-export const GRADES = ["New", "A", "AB", "B", "C", "CD", "D"];
+export const GRADES = ["A/A-", "AB", "CD"];
 export const LICENSE_TYPES = ["Business license", "Tax ID / EIN", "Resale certificate", "VAT number", "Other"];
 export const STATUSES = ["New", "Quoted", "Won", "Lost"];
 

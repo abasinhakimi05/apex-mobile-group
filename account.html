@@ -103,7 +103,7 @@
 <script type="module">
 import { configured, auth, db, $, esc, fmtDate, initHeader, notConfiguredNotice, fillOptions, fillChecks,
   checkedValues, setChecked, showMsg, friendlyError, notifySales,
-  BUSINESS_TYPES, VOLUMES, GRADES, LICENSE_TYPES } from "./portal.js?v=3";
+  BUSINESS_TYPES, VOLUMES, GRADES, LICENSE_TYPES } from "./portal.js?v=4";
 import { onAuthStateChanged, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, getDoc, updateDoc, addDoc, collection, query, where, getDocs, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -180,7 +180,8 @@ function render() {
     if (pf.elements[k]) pf.elements[k].value = profile[k] || "";
   });
   pf.elements.email.value = user.email;
-  setChecked(pf, "grades", profile.grades || []);
+  // Older accounts saved single grades; show them as the mixes we sell now.
+  setChecked(pf, "grades", (profile.grades || []).map(g => ({ A: "A/A-", C: "CD", D: "CD" })[g] || g));
 }
 
 async function loadRequests() {
