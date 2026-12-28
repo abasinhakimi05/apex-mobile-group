@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Apex Mobile Group | Wholesale iPhones for the Trade</title>
-<meta name="description" content="Apex Mobile Group supplies repair shops, refurbishers, resellers and distributors with graded used iPhones in bulk: A/A-, AB and CD mixes. 20-unit minimum. Send your target price.">
+<meta name="description" content="Apex Mobile Group supplies repair shops, refurbishers, resellers and distributors with graded used iPhones in bulk: A/A-, AB and CD mixes. Live stock and pricing, unlocked phones, free worldwide shipping. 20-unit minimum.">
 <link rel="icon" type="image/png" href="favicon.png">
 <style>
   :root {
@@ -133,6 +133,8 @@
   }
   .hero p.lead { margin: 0 auto; text-align: center; color: var(--text-muted-dark); }
   .hero .actions { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 36px; }
+  .hero .hero-note { margin-top: 18px; font-size: 0.88rem; color: var(--text-muted-dark); }
+  .hero .hero-note a { color: var(--white); }
   .stat-row { display: flex; gap: 0; justify-content: center; flex-wrap: wrap; margin-top: 64px; }
   .stat-row .stat { padding: 0 32px; border-left: 1px solid var(--line-dark); text-align: left; }
   .stat-row .stat:first-child { border-left: none; }
@@ -328,13 +330,15 @@
     <h1>Wholesale iPhones for the phone trade</h1>
     <p class="lead">We supply repair shops, refurbishers, resellers and distributors with graded used iPhones in bulk. Tell us your target price and we'll source to it.</p>
     <div class="actions">
-      <a href="#quote" class="btn btn-white">Request Wholesale Pricing</a>
-      <a href="#how" class="btn btn-outline-light">How It Works</a>
+      <a href="register.html" class="btn btn-white">See Live Stock &amp; Pricing</a>
+      <a href="#quote" class="btn btn-outline-light">Request a Quote</a>
     </div>
+    <p class="hero-note">Free trade account. Already have one? <a href="login.html?next=stock">Sign in</a></p>
     <div class="stat-row">
       <div class="stat"><b>20+ units</b><span>Minimum order</span></div>
       <div class="stat"><b>A/A&minus;, AB, CD</b><span>Grades</span></div>
-      <div class="stat"><b>US-based</b><span>Ships worldwide</span></div>
+      <div class="stat"><b>Unlocked</b><span>Unless marked Locked</span></div>
+      <div class="stat"><b>Free shipping</b><span>Worldwide</span></div>
     </div>
   </div>
 </section>
@@ -383,14 +387,14 @@
   <div class="container">
     <div class="section-head">
       <div class="eyebrow">How It Works</div>
-      <h2>Your price, then we source</h2>
-      <p class="lead">No price list to dig through. Tell us what you need and what you want to pay.</p>
+      <h2>Two ways to buy</h2>
+      <p class="lead">Pick from our live stock with a free trade account, or tell us what you need and what you want to pay.</p>
     </div>
     <div class="how-grid">
       <div class="how-step">
         <div class="step-num">1</div>
         <h4>Send your request</h4>
-        <p>Model, storage, grade, quantity and your target price per unit.</p>
+        <p>Request phones from live stock, or send your model, grade, quantity and target price.</p>
       </div>
       <div class="how-step">
         <div class="step-num">2</div>
@@ -405,7 +409,7 @@
       <div class="how-step">
         <div class="step-num">4</div>
         <h4>We ship your lot</h4>
-        <p>Your order ships with tracking. Larger orders get better pricing.</p>
+        <p>Free worldwide shipping with tracking. Larger orders get better pricing.</p>
       </div>
     </div>
   </div>
@@ -451,7 +455,7 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
         </div>
         <h4>US-Based Company</h4>
-        <p>Apex Mobile Group LLC is US-based and ships worldwide.</p>
+        <p>Apex Mobile Group LLC is US-based and ships free worldwide.</p>
       </div>
       <div class="why-item">
         <div class="icon">
@@ -486,6 +490,8 @@
       <p class="lead">Single-model or mixed lots. Don't see what you need? Ask us, we source to order.</p>
     </div>
     <div class="device-chip-grid">
+      <span class="device-chip">iPhone Duo</span>
+      <span class="device-chip">iPhone 18 Pro Series</span>
       <span class="device-chip">iPhone 17 Series</span>
       <span class="device-chip">iPhone 16 Series</span>
       <span class="device-chip">iPhone 15 Series</span>
@@ -494,6 +500,7 @@
       <span class="device-chip">iPhone 12 Series</span>
       <span class="device-chip">iPhone 11 Series</span>
       <span class="device-chip">iPhone SE</span>
+      <span class="device-chip">Select iPads</span>
       <span class="device-chip">All storage sizes</span>
     </div>
   </div>
@@ -607,7 +614,7 @@
 
         <div class="field">
           <label for="target">Target Price Per Unit</label>
-          <input type="text" id="target" name="Target Price" placeholder="e.g. iPhone 13 128GB C: $190" required>
+          <input type="text" id="target" name="Target Price" placeholder="e.g. iPhone 13 128GB AB: $220" required>
         </div>
 
         <button type="submit" class="btn btn-black btn-block">Request Pricing</button>
