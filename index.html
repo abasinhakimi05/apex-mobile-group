@@ -269,6 +269,7 @@
   @media (max-width: 960px) { .grid-4 { grid-template-columns: repeat(2, 1fr); } }
   @media (max-width: 560px) { .grid-4 { grid-template-columns: 1fr; } }
   .grade-row.three { grid-template-columns: repeat(3, 1fr); }
+  .grade-row.three .grade-letter { width: fit-content; min-width: 40px; padding: 0 13px; border-radius: 999px; font-size: 0.95rem; }
   .grade-AB .grade-letter { background: linear-gradient(90deg, #2fb350 50%, #0071e3 50%); color: #fff; font-size: 0.9rem; }
   .grade-CD .grade-letter { background: linear-gradient(90deg, #f5a623 50%, #ff8a00 50%); color: #1d1d1f; font-size: 0.9rem; }
   @media (max-width: 760px) { .grade-row.three { grid-template-columns: 1fr; } }
@@ -419,31 +420,21 @@
       <h2>Graded and disclosed upfront</h2>
       <p class="lead">Every lot is quoted by grade, so you know what you're buying before you pay.</p>
     </div>
-    <div class="grade-row">
+    <div class="grade-row three">
       <div class="grade-card grade-A">
-        <div class="grade-letter">A</div>
-        <h4>Excellent</h4>
-        <p>Little to no visible signs of use.</p>
+        <div class="grade-letter">A/A&minus;</div>
+        <h4>A/A&minus; Mix</h4>
+        <p>The top grade we sell. Clean phones with no visible scratches.</p>
       </div>
       <div class="grade-card grade-AB">
         <div class="grade-letter">AB</div>
         <h4>AB Mix</h4>
-        <p>Good overall condition with moderate wear. Cleans up close to A grade. No cracked glass or screen damage.</p>
-      </div>
-      <div class="grade-card grade-B">
-        <div class="grade-letter">B</div>
-        <h4>Good<span class="grade-tag">Best value</span></h4>
-        <p>Light cosmetic wear, such as minor scratches or scuffs.</p>
-      </div>
-      <div class="grade-card grade-C">
-        <div class="grade-letter">C</div>
-        <h4>Fair<span class="grade-tag">Best value</span></h4>
-        <p>Heavier cosmetic wear: visible scratches, scuffs or small marks.</p>
+        <p>Moderate grade in good overall shape. Can be polished up to A grade. No cracks and no LCD damage.</p>
       </div>
       <div class="grade-card grade-CD">
         <div class="grade-letter">CD</div>
         <h4>CD Mix</h4>
-        <p>Repair-grade stock with no prior repair attempts. Can show heavy wear, cracks, dents or functional faults. Most units work but fall short on cosmetics.</p>
+        <p>Stock for repair and light repair, with no previous repair attempts. Can have heavy wear, cracks, dents or functional faults. Most units work but don't meet cosmetic standards.</p>
       </div>
     </div>
     <p class="grade-note">Detailed grading notes are shared with every quote.</p>
