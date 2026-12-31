@@ -83,7 +83,7 @@
           <div class="panel-head"><h2>Stock emails to buyers</h2><p id="eCurrent"></p></div>
           <div class="checks" style="margin-bottom:16px"><label><input type="checkbox" id="eOn"> Email buyers after the first update each day</label></div>
           <div class="form-row">
-            <div class="field"><label for="eKey">Brevo API key</label><input id="eKey" type="password" autocomplete="off"></div>
+            <div class="field"><label for="eKey">Brevo API key</label><input id="eKey" type="text" autocomplete="off" spellcheck="false" style="-webkit-text-security:disc"></div>
             <div class="field"><label for="eAddress">Business mailing address (shown in every email)</label><input id="eAddress" maxlength="200"></div>
           </div>
           <button class="btn btn-outline" id="eSave">Save email settings</button>
@@ -261,6 +261,7 @@ async function loadEmailSettings() {
 
 $("#eSave").addEventListener("click", async () => {
   const on = $("#eOn").checked, address = $("#eAddress").value.trim(), key = $("#eKey").value.trim();
+  if (key && !key.startsWith("xkeysib-")) return showMsg($("#eMsg"), "That isn't a Brevo API key. It should start with xkeysib-.", "error");
   if (on && (!address || !(key || hasKey))) return showMsg($("#eMsg"), "Add the Brevo key and a mailing address before turning emails on.", "error");
   try {
     await setDoc(doc(db, "settings", "email"), { on, address, ...(key ? { key } : {}) }, { merge: true });
