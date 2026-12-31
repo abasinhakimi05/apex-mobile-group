@@ -108,8 +108,8 @@
 
 <script type="module">
 import { configured, auth, db, $, esc, fmtDate, initHeader, notConfiguredNotice, fillOptions, fillChecks,
-  checkedValues, setChecked, showMsg, friendlyError, notifySales, saveAlert, loadAlert, freshUser, tooLong,
-  BUSINESS_TYPES, VOLUMES, GRADES, LICENSE_TYPES } from "./portal.js?v=6";
+  checkedValues, setChecked, showMsg, friendlyError, notifySales, saveAlert, loadAlert, freshUser, tooLong, keepPending, readPending,
+  BUSINESS_TYPES, VOLUMES, GRADES, LICENSE_TYPES } from "./portal.js?v=7";
 import { onAuthStateChanged, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, getDoc, setDoc, updateDoc, addDoc, collection, query, where, getDocs, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -142,7 +142,7 @@ if (!configured) {
     user = await freshUser(u);
     try {
       const snap = await getDoc(doc(db, "users", u.uid));
-      profile = snap.exists() ? snap.data() : {};
+      profile = snap.exists() ? snap.data() : (readPending(user.email) || {});
       render();
       await loadRequests();
       loadAlert(user).then(on => { $("#stockEmails").checked = on === true; $("#stockEmails").disabled = false; })
@@ -169,8 +169,8 @@ function render() {
     banners.push(`<div class="notice warn">Please confirm your email address. We sent a link to ${esc(user.email)}.
       <a href="#" id="resendLink">Resend link</a></div>`);
   }
-  if (!profile.businessName) {
-    banners.push(`<div class="notice warn">Your business profile isn't saved yet. Please fill it in below and click Save changes.</div>`);
+  if (!profile.createdAt) {
+    banners.push(`<div class="notice warn">Your business profile isn't saved yet. Please ${profile.businessName ? "check" : "fill in"} the details below and click Save changes.</div>`);
   } else if (!profile.licenseNumber) {
     banners.push(`<div class="notice">Add your business license, tax ID or resale certificate in your profile below to get priority on stock and pricing.</div>`);
   }
@@ -274,6 +274,7 @@ pf.addEventListener("submit", async e => {
     if (isNew) await setDoc(doc(db, "users", user.uid), { ...update, email: user.email, createdAt: serverTimestamp() });
     else await updateDoc(doc(db, "users", user.uid), update);
     const addedLicense = update.licenseNumber && update.licenseNumber !== profile.licenseNumber;
+    keepPending(null);
     profile = { ...profile, ...update, createdAt: profile.createdAt || true };
     render();
     showMsg(msg, "Saved.", "ok");

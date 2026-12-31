@@ -76,7 +76,7 @@
 
 <script type="module">
 import { configured, auth, db, $, initHeader, notConfiguredNotice, fillOptions, fillChecks, checkedValues,
-  showMsg, friendlyError, notifySales, settle, saveAlert, tooLong, BUSINESS_TYPES, VOLUMES, GRADES, LICENSE_TYPES } from "./portal.js?v=6";
+  showMsg, friendlyError, notifySales, settle, saveAlert, tooLong, keepPending, BUSINESS_TYPES, VOLUMES, GRADES, LICENSE_TYPES } from "./portal.js?v=7";
 import { createUserWithEmailAndPassword, updateProfile, sendEmailVerification }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -113,10 +113,12 @@ form.addEventListener("submit", async e => {
 
   const btn = $("#submitBtn");
   btn.disabled = true; btn.textContent = "Creating account…"; showMsg(msg, "");
+  let created = false, verify = null;
   try {
     const email = f.email.trim().toLowerCase();
     const cred = await createUserWithEmailAndPassword(auth, email, f.password);
-    await updateProfile(cred.user, { displayName: f.contactName.trim() });
+    created = true;
+    verify = sendEmailVerification(cred.user).catch(err => console.error("verification email", err));
     const profile = {
       businessName: f.businessName.trim(), contactName: f.contactName.trim(), email,
       phone: f.phone.trim(), country: f.country.trim(), city: (f.city || "").trim(),
@@ -125,11 +127,13 @@ form.addEventListener("submit", async e => {
       licenseType: f.licenseType || "", licenseNumber: (f.licenseNumber || "").trim(),
       createdAt: serverTimestamp(), updatedAt: serverTimestamp()
     };
+    keepPending(profile);
+    await updateProfile(cred.user, { displayName: profile.contactName }).catch(err => console.error("display name", err));
     await setDoc(doc(db, "users", cred.user.uid), profile);
+    keepPending(null);
     btn.textContent = "Finishing up…";
     const alertChoice = $("#stockEmails").checked
       ? saveAlert(cred.user, true).catch(err => console.error("stock emails", err)) : null;
-    const verify = sendEmailVerification(cred.user).catch(err => console.error("verification email", err));
     const salesEmail = notifySales("New trade account: " + profile.businessName, {
       Business: profile.businessName, Contact: profile.contactName, Email: email, Phone: profile.phone,
       Location: [profile.city, profile.country].filter(Boolean).join(", "), Type: profile.businessType,
@@ -142,6 +146,8 @@ form.addEventListener("submit", async e => {
     location.href = "account.html?welcome=1";
   } catch (err) {
     console.error(err);
+    // The account exists but the details didn't save: finish on the account page, already filled in.
+    if (created) { await settle([verify]); location.href = "account.html"; return; }
     showMsg(msg, friendlyError(err), "error");
     btn.disabled = false; btn.textContent = "Create account";
   }

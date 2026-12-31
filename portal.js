@@ -115,6 +115,22 @@ export function tooLong(fields, kind = "profile") {
   return k ? `Please shorten the ${LABELS[k]} to ${limits[k]} characters.${k === "targetPrice" ? " You can put more detail in the notes." : ""}` : "";
 }
 
+// Sign-up details kept in the buyer's own browser until the database has them, so nothing
+// has to be typed twice if saving fails. Never holds the password.
+const PENDING = "apexPendingProfile";
+export function keepPending(profile) {
+  try {
+    if (profile) localStorage.setItem(PENDING, JSON.stringify({ ...profile, createdAt: undefined, updatedAt: undefined }));
+    else localStorage.removeItem(PENDING);
+  } catch (_) { /* storage blocked: carry on without it */ }
+}
+export function readPending(email) {
+  try {
+    const p = JSON.parse(localStorage.getItem(PENDING) || "null");
+    return p && p.email === (email || "").toLowerCase() ? p : null;
+  } catch (_) { return null; }
+}
+
 // Stock email choice, one record per buyer. "verified" mirrors the confirmed-email
 // status, so staff only ever email confirmed addresses.
 export function saveAlert(user, on) {
