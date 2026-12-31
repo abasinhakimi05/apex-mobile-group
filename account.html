@@ -108,10 +108,10 @@
 
 <script type="module">
 import { configured, auth, db, $, esc, fmtDate, initHeader, notConfiguredNotice, fillOptions, fillChecks,
-  checkedValues, setChecked, showMsg, friendlyError, notifySales, saveAlert, loadAlert,
-  BUSINESS_TYPES, VOLUMES, GRADES, LICENSE_TYPES } from "./portal.js?v=5";
+  checkedValues, setChecked, showMsg, friendlyError, notifySales, saveAlert, loadAlert, freshUser, tooLong,
+  BUSINESS_TYPES, VOLUMES, GRADES, LICENSE_TYPES } from "./portal.js?v=6";
 import { onAuthStateChanged, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { doc, getDoc, updateDoc, addDoc, collection, query, where, getDocs, serverTimestamp }
+import { doc, getDoc, setDoc, updateDoc, addDoc, collection, query, where, getDocs, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 initHeader();
@@ -139,10 +139,7 @@ if (!configured) {
 } else {
   onAuthStateChanged(auth, async u => {
     if (!u) { location.replace("login.html"); return; }
-    if (!u.emailVerified) {
-      try { await u.reload(); if (u.emailVerified) await u.getIdToken(true); } catch (_) { /* use cached */ }
-    }
-    user = auth.currentUser;
+    user = await freshUser(u);
     try {
       const snap = await getDoc(doc(db, "users", u.uid));
       profile = snap.exists() ? snap.data() : {};
@@ -172,7 +169,9 @@ function render() {
     banners.push(`<div class="notice warn">Please confirm your email address. We sent a link to ${esc(user.email)}.
       <a href="#" id="resendLink">Resend link</a></div>`);
   }
-  if (!profile.licenseNumber) {
+  if (!profile.businessName) {
+    banners.push(`<div class="notice warn">Your business profile isn't saved yet. Please fill it in below and click Save changes.</div>`);
+  } else if (!profile.licenseNumber) {
     banners.push(`<div class="notice">Add your business license, tax ID or resale certificate in your profile below to get priority on stock and pricing.</div>`);
   }
   $("#banners").innerHTML = banners.join("");
@@ -226,6 +225,7 @@ $("#quoteForm").addEventListener("submit", async e => {
   const qty = parseInt(f.quantity, 10);
   if (!f.model.trim() || !f.grade || !qty) return showMsg(msg, "Please add the model, grade and quantity.", "error");
   if (qty < 20) return showMsg(msg, "Our minimum order is 20 units.", "error");
+  if (tooLong(f, "quote")) return showMsg(msg, tooLong(f, "quote"), "error");
   const btn = $("#quoteBtn");
   btn.disabled = true; showMsg(msg, "");
   try {
@@ -258,6 +258,7 @@ pf.addEventListener("submit", async e => {
   const required = ["businessName", "contactName", "phone", "country", "businessType", "monthlyVolume", "models"];
   if (required.some(k => !String(f[k] || "").trim())) return showMsg(msg, "Please fill in all required fields.", "error");
   if (!grades.length) return showMsg(msg, "Please select at least one grade.", "error");
+  if (tooLong(f)) return showMsg(msg, tooLong(f), "error");
   const btn = $("#profileBtn");
   btn.disabled = true; showMsg(msg, "");
   const update = {
@@ -268,12 +269,21 @@ pf.addEventListener("submit", async e => {
     licenseType: f.licenseType || "", licenseNumber: (f.licenseNumber || "").trim(), updatedAt: serverTimestamp()
   };
   try {
-    await updateDoc(doc(db, "users", user.uid), update);
+    // Sign-up can be interrupted before the profile is saved, so create it here if it's missing.
+    const isNew = !profile.createdAt;
+    if (isNew) await setDoc(doc(db, "users", user.uid), { ...update, email: user.email, createdAt: serverTimestamp() });
+    else await updateDoc(doc(db, "users", user.uid), update);
     const addedLicense = update.licenseNumber && update.licenseNumber !== profile.licenseNumber;
-    profile = { ...profile, ...update };
+    profile = { ...profile, ...update, createdAt: profile.createdAt || true };
     render();
     showMsg(msg, "Saved.", "ok");
-    if (addedLicense) notifySales("Verification added: " + update.businessName, {
+    if (isNew) notifySales("New trade account: " + update.businessName, {
+      Business: update.businessName, Contact: update.contactName, Email: user.email, Phone: update.phone,
+      Location: [update.city, update.country].filter(Boolean).join(", "), Type: update.businessType,
+      "Monthly volume": update.monthlyVolume, Models: update.models, Grades: update.grades,
+      "Target price": update.targetPrice, Notes: update.notes
+    });
+    else if (addedLicense) notifySales("Verification added: " + update.businessName, {
       Business: update.businessName, Email: user.email, Document: `${update.licenseType || "Number"}: ${update.licenseNumber}`
     });
   } catch (err) {

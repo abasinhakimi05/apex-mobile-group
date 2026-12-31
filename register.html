@@ -76,7 +76,7 @@
 
 <script type="module">
 import { configured, auth, db, $, initHeader, notConfiguredNotice, fillOptions, fillChecks, checkedValues,
-  showMsg, friendlyError, notifySales, settle, saveAlert, BUSINESS_TYPES, VOLUMES, GRADES, LICENSE_TYPES } from "./portal.js?v=5";
+  showMsg, friendlyError, notifySales, settle, saveAlert, tooLong, BUSINESS_TYPES, VOLUMES, GRADES, LICENSE_TYPES } from "./portal.js?v=6";
 import { createUserWithEmailAndPassword, updateProfile, sendEmailVerification }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -108,6 +108,8 @@ form.addEventListener("submit", async e => {
   if (f.password.length < 8) return showMsg(msg, "Please use a password with at least 8 characters.", "error");
   if (f.password !== f.password2) return showMsg(msg, "The two passwords don't match.", "error");
   if (!grades.length) return showMsg(msg, "Please select at least one grade.", "error");
+
+  if (tooLong(f)) return showMsg(msg, tooLong(f), "error");
 
   const btn = $("#submitBtn");
   btn.disabled = true; btn.textContent = "Creating account…"; showMsg(msg, "");

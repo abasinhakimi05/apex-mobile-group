@@ -49,7 +49,7 @@
 </main>
 
 <script type="module">
-import { configured, auth, db, $, esc, initHeader, notConfiguredNotice, friendlyError, saveAlert, loadAlert } from "./portal.js?v=5";
+import { configured, auth, db, $, esc, initHeader, notConfiguredNotice, friendlyError, saveAlert, loadAlert, freshUser } from "./portal.js?v=6";
 import { GRADE_ORDER } from "./stock-list.js?v=1";
 import { onAuthStateChanged, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -66,9 +66,7 @@ if (!configured) {
     if (stop) { stop(); stop = null; }
     if (!user) { location.replace("login.html?next=stock"); return; }
     // Pick up a just-clicked confirmation link before asking the database.
-    if (!user.emailVerified) {
-      try { await user.reload(); if (auth.currentUser.emailVerified) await auth.currentUser.getIdToken(true); } catch (_) { /* use cached */ }
-    }
+    await freshUser(user);
     if (!auth.currentUser.emailVerified) return askToVerify(auth.currentUser);
     offerAlerts(auth.currentUser);
     // Stays connected, so an open page updates by itself when a new list is published.

@@ -90,6 +90,31 @@ export function notifySales(subject, fields) {
   } catch (err) { return Promise.resolve({ success: false, error: String(err) }); }
 }
 
+// Firebase notices a confirmed email by itself, but the sign-in token the database checks
+// can stay "not confirmed" for up to an hour. Compare the token itself and renew it if it's behind.
+export async function freshUser(user) {
+  try {
+    if (!user.emailVerified) await user.reload();
+    if (user.emailVerified && !(await user.getIdTokenResult()).claims.email_verified) await user.getIdToken(true);
+  } catch (err) { console.error("refresh sign-in", err); }
+  return auth.currentUser;
+}
+
+// Longest text the database accepts per field. Keep in sync with firestore.rules.
+const PROFILE_LIMITS = { businessName: 200, contactName: 200, phone: 60, country: 100, city: 100, website: 300,
+  models: 500, targetPrice: 100, notes: 2000, licenseNumber: 100 };
+const QUOTE_LIMITS = { model: 120, storage: 60, targetPrice: 60, notes: 2000 };
+const LABELS = { businessName: "business name", contactName: "name", phone: "phone number", country: "country",
+  city: "city", website: "website", model: "model", models: "models", storage: "storage",
+  targetPrice: "target price", notes: "notes", licenseNumber: "document number" };
+
+// Returns a plain message if something is too long to save, or "".
+export function tooLong(fields, kind = "profile") {
+  const limits = kind === "quote" ? QUOTE_LIMITS : PROFILE_LIMITS;
+  const k = Object.keys(limits).find(k => String(fields[k] || "").trim().length > limits[k]);
+  return k ? `Please shorten the ${LABELS[k]} to ${limits[k]} characters.${k === "targetPrice" ? " You can put more detail in the notes." : ""}` : "";
+}
+
 // Stock email choice, one record per buyer. "verified" mirrors the confirmed-email
 // status, so staff only ever email confirmed addresses.
 export function saveAlert(user, on) {
