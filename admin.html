@@ -79,6 +79,16 @@
           <button class="btn btn-black" id="sPublish" disabled>Publish to buyers</button>
           <div class="msg" id="sMsg" role="status" style="text-align:left"></div>
         </div>
+        <div class="panel">
+          <div class="panel-head"><h2>Stock emails to buyers</h2><p id="eCurrent"></p></div>
+          <div class="checks" style="margin-bottom:16px"><label><input type="checkbox" id="eOn"> Email buyers after the first update each day</label></div>
+          <div class="form-row">
+            <div class="field"><label for="eKey">Brevo API key</label><input id="eKey" type="password" autocomplete="off"></div>
+            <div class="field"><label for="eAddress">Business mailing address (shown in every email)</label><input id="eAddress" maxlength="200"></div>
+          </div>
+          <button class="btn btn-outline" id="eSave">Save email settings</button>
+          <div class="msg" id="eMsg" role="status" style="text-align:left"></div>
+        </div>
         <div class="table-wrap hidden" id="sTable">
           <table>
             <thead><tr><th>Grade</th><th>Model</th><th>Storage</th><th class="num">Available</th><th class="num">Buyer price</th></tr></thead>
@@ -92,10 +102,11 @@
 
 <script type="module">
 import { configured, auth, db, $, esc, fmtDate, initHeader, notConfiguredNotice, fillOptions,
-  isAdminUser, friendlyError, showMsg, BUSINESS_TYPES, VOLUMES, STATUSES } from "./portal.js?v=4";
+  isAdminUser, friendlyError, showMsg, BUSINESS_TYPES, VOLUMES, STATUSES } from "./portal.js?v=5";
 import { onAuthStateChanged, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { parseList } from "./stock-list.js?v=1";
-import { collection, getDocs, getDoc, doc, updateDoc, setDoc, serverTimestamp }
+import { sendStockEmail, today } from "./stock-email.js?v=1";
+import { collection, getDocs, getDoc, doc, updateDoc, setDoc, serverTimestamp, runTransaction }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 initHeader();
@@ -224,14 +235,73 @@ document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click
   if (b.dataset.tab === "stock") loadStock().catch(err => { console.error(err); showMsg($("#sMsg"), friendlyError(err), "error"); });
 }));
 // ---- Stock list: paste, check, publish. Buyers only ever receive the final price. ----
-let checked = null, liveCount = 0;
+let checked = null, liveCount = 0, hasKey = false;
 
 async function loadStock() {
   const [cur, set] = await Promise.all([getDoc(doc(db, "stock", "current")), getDoc(doc(db, "settings", "pricing"))]);
   if (set.exists() && !$("#sMarkup").value) $("#sMarkup").value = set.data().markup;
+  await loadEmailSettings();
   liveCount = cur.exists() ? (cur.data().items || []).length : 0;
   $("#sCurrent").textContent = cur.exists()
     ? `Live now: ${liveCount} lines, published ${cur.data().updatedAt?.toDate().toLocaleString() || ""}` : "Nothing published yet.";
+}
+
+const wantsEmail = a => a.on === true && a.verified === true;
+
+async function loadEmailSettings() {
+  const [set, al] = await Promise.all([getDoc(doc(db, "settings", "email")), getDocs(collection(db, "stockAlerts"))]);
+  const s = set.exists() ? set.data() : {};
+  hasKey = Boolean(s.key);
+  $("#eOn").checked = s.on === true;
+  $("#eAddress").value = s.address || "";
+  $("#eKey").placeholder = hasKey ? "Saved. Paste a new key to replace it." : "Paste the key from Brevo";
+  const n = al.docs.filter(d => wantsEmail(d.data())).length;
+  $("#eCurrent").textContent = `${n} buyer${n === 1 ? "" : "s"} asked for emails. ${s.lastSentDay ? `Last email: ${s.lastSentDay}.` : "No email sent yet."}`;
+}
+
+$("#eSave").addEventListener("click", async () => {
+  const on = $("#eOn").checked, address = $("#eAddress").value.trim(), key = $("#eKey").value.trim();
+  if (on && (!address || !(key || hasKey))) return showMsg($("#eMsg"), "Add the Brevo key and a mailing address before turning emails on.", "error");
+  try {
+    await setDoc(doc(db, "settings", "email"), { on, address, ...(key ? { key } : {}) }, { merge: true });
+    $("#eKey").value = "";
+    await loadEmailSettings();
+    showMsg($("#eMsg"), on ? "Saved. Buyers will be emailed after the first update each day." : "Saved. Emails are off.", "ok");
+  } catch (err) { console.error(err); showMsg($("#eMsg"), friendlyError(err), "error"); }
+});
+
+// Runs after a list is published. Never sends twice in one day, even from two open tabs.
+async function emailBuyers(lines) {
+  const ref = doc(db, "settings", "email"), day = today();
+  let previous = null, claimed = false;
+  try {
+    const s = (await getDoc(ref)).data() || {};
+    if (!s.on) return showMsg($("#eMsg"), "Emails are off, so buyers were not emailed.");
+    if (s.lastSentDay === day) return showMsg($("#eMsg"), "Buyers were already emailed today, so no email was sent.");
+    const alerts = (await getDocs(collection(db, "stockAlerts"))).docs.map(d => ({ id: d.id, ...d.data() })).filter(wantsEmail);
+    if (!alerts.length) return showMsg($("#eMsg"), "No buyers have asked for emails yet, so none were sent.");
+    claimed = await runTransaction(db, async t => {
+      const cur = (await t.get(ref)).data() || {};
+      if (!cur.on || cur.lastSentDay === day) return false;
+      previous = cur.lastSentDay || "";
+      t.update(ref, { lastSentDay: day });
+      return true;
+    });
+    if (!claimed) return showMsg($("#eMsg"), "Buyers were already emailed today, so no email was sent.");
+    showMsg($("#eMsg"), "Sending the stock email. Keep this page open…");
+    const r = await sendStockEmail({ key: s.key, address: s.address, lines, emails: alerts.map(a => a.email) });
+    if (!r.sent) await updateDoc(ref, { lastSentDay: previous });
+    // Someone who unsubscribed from an email also shows as off on the website.
+    await Promise.allSettled(alerts.filter(a => r.unsubscribed.includes(a.email.toLowerCase()))
+      .map(a => updateDoc(doc(db, "stockAlerts", a.id), { on: false })));
+    await loadEmailSettings();
+    showMsg($("#eMsg"), r.sent ? `Stock email sent to ${r.sent} buyer${r.sent === 1 ? "" : "s"}.` : "Everyone has unsubscribed, so no email was sent.", "ok");
+  } catch (err) {
+    console.error(err);
+    // The day stays marked as sent: a missed email is better than a double one.
+    showMsg($("#eMsg"), `The list is live, but the stock email failed. ${err.message || ""}`
+      + (claimed ? " It will not be retried today." : ""), "error");
+  }
 }
 
 function resetCheck() { checked = null; $("#sPublish").disabled = true; }
@@ -267,6 +337,7 @@ $("#sPublish").addEventListener("click", async () => {
     $("#sText").value = "";
     await loadStock();
     showMsg($("#sMsg"), `Published. ${items.length} lines are live for buyers.`, "ok");
+    await emailBuyers(items.length);
   } catch (err) { console.error(err); showMsg($("#sMsg"), friendlyError(err), "error"); $("#sPublish").disabled = false; }
 });
 

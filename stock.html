@@ -31,6 +31,7 @@
       </div>
       <p class="stock-updated" id="updated"></p>
       <div id="staleNotice"></div>
+      <div id="alertOffer"></div>
 
       <div class="tabs" id="gradeTabs" role="tablist"></div>
       <div class="toolbar">
@@ -48,7 +49,7 @@
 </main>
 
 <script type="module">
-import { configured, auth, db, $, esc, initHeader, notConfiguredNotice, friendlyError } from "./portal.js?v=4";
+import { configured, auth, db, $, esc, initHeader, notConfiguredNotice, friendlyError, saveAlert, loadAlert } from "./portal.js?v=5";
 import { GRADE_ORDER } from "./stock-list.js?v=1";
 import { onAuthStateChanged, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -69,6 +70,7 @@ if (!configured) {
       try { await user.reload(); if (auth.currentUser.emailVerified) await auth.currentUser.getIdToken(true); } catch (_) { /* use cached */ }
     }
     if (!auth.currentUser.emailVerified) return askToVerify(auth.currentUser);
+    offerAlerts(auth.currentUser);
     // Stays connected, so an open page updates by itself when a new list is published.
     stop = onSnapshot(doc(db, "stock", "current"), snap => {
       if (!snap.exists()) { showGate("The stock list is being prepared. Please check back shortly."); return; }
@@ -81,6 +83,24 @@ if (!configured) {
       $("#content").classList.remove("hidden");
     }, err => { console.error(err); showGate(friendlyError(err)); });
   });
+}
+
+// Asks buyers who have never chosen whether they want stock emails.
+async function offerAlerts(user) {
+  try {
+    if (await loadAlert(user) !== null) return;
+    const box = $("#alertOffer");
+    box.innerHTML = `<div class="notice">Want an email when new stock is added? Once a day at most.
+      <a href="#" data-on="1">Yes, email me</a> · <a href="#" data-on="">No thanks</a></div>`;
+    box.querySelectorAll("a").forEach(a => a.addEventListener("click", async e => {
+      e.preventDefault();
+      const on = Boolean(a.dataset.on);
+      try {
+        await saveAlert(user, on);
+        box.innerHTML = on ? `<div class="notice">You're on the list. You can turn this off in <a href="account.html">My account</a>.</div>` : "";
+      } catch (err) { console.error(err); box.firstElementChild.textContent = friendlyError(err); }
+    }));
+  } catch (err) { console.error("stock emails", err); }
 }
 
 function showGate(text) {

@@ -4,7 +4,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import {
   getAuth, onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { getFirestore } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, getDoc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 export const configured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
 export const app = configured ? initializeApp(firebaseConfig) : null;
@@ -88,6 +88,22 @@ export function notifySales(subject, fields) {
     return fetch("https://api.web3forms.com/submit", { method: "POST", body, keepalive: true })
       .then(r => r.json()).catch(err => ({ success: false, error: String(err) }));
   } catch (err) { return Promise.resolve({ success: false, error: String(err) }); }
+}
+
+// Stock email choice, one record per buyer. "verified" mirrors the confirmed-email
+// status, so staff only ever email confirmed addresses.
+export function saveAlert(user, on) {
+  return setDoc(doc(db, "stockAlerts", user.uid),
+    { email: user.email, on, verified: Boolean(user.emailVerified), updatedAt: serverTimestamp() });
+}
+
+// Returns true, false, or null if the buyer has never chosen.
+export async function loadAlert(user) {
+  const snap = await getDoc(doc(db, "stockAlerts", user.uid));
+  if (!snap.exists()) return null;
+  const d = snap.data();
+  if (d.on && !d.verified && user.emailVerified) await saveAlert(user, true);
+  return d.on;
 }
 
 // Waits for background work, but never longer than ms.

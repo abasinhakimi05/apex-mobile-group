@@ -55,6 +55,12 @@
       </section>
 
       <section class="panel">
+        <div class="panel-head"><h2>Stock emails</h2></div>
+        <div class="checks"><label><input type="checkbox" id="stockEmails" disabled> Email me when new stock is added (once a day at most)</label></div>
+        <div class="msg" id="alertMsg" role="status" style="text-align:left"></div>
+      </section>
+
+      <section class="panel">
         <div class="panel-head">
           <h2>Business profile</h2>
           <p>Keep this up to date so we can match you with the right stock.</p>
@@ -102,8 +108,8 @@
 
 <script type="module">
 import { configured, auth, db, $, esc, fmtDate, initHeader, notConfiguredNotice, fillOptions, fillChecks,
-  checkedValues, setChecked, showMsg, friendlyError, notifySales,
-  BUSINESS_TYPES, VOLUMES, GRADES, LICENSE_TYPES } from "./portal.js?v=4";
+  checkedValues, setChecked, showMsg, friendlyError, notifySales, saveAlert, loadAlert,
+  BUSINESS_TYPES, VOLUMES, GRADES, LICENSE_TYPES } from "./portal.js?v=5";
 import { onAuthStateChanged, sendEmailVerification } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, getDoc, updateDoc, addDoc, collection, query, where, getDocs, serverTimestamp }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -142,6 +148,8 @@ if (!configured) {
       profile = snap.exists() ? snap.data() : {};
       render();
       await loadRequests();
+      loadAlert(user).then(on => { $("#stockEmails").checked = on === true; $("#stockEmails").disabled = false; })
+        .catch(err => console.error("stock emails", err));
       $("#loading").classList.add("hidden");
       $("#content").classList.remove("hidden");
     } catch (err) {
@@ -197,6 +205,18 @@ async function loadRequests() {
       <span class="pill ${esc((r.status || "New").toLowerCase())}">${esc(r.status || "New")}</span>
     </li>`).join("") : `<li class="empty">No requests yet. Use the form above to request pricing.</li>`;
 }
+
+$("#stockEmails").addEventListener("change", async e => {
+  const box = e.target, on = box.checked;
+  box.disabled = true;
+  try {
+    await saveAlert(user, on);
+    showMsg($("#alertMsg"), !on ? "Saved. You won't get stock emails."
+      : user.emailVerified ? "Saved. We'll email you when new stock is added."
+      : "Saved. Emails start once you confirm your email address.", "ok");
+  } catch (err) { console.error(err); box.checked = !on; showMsg($("#alertMsg"), friendlyError(err), "error"); }
+  finally { box.disabled = false; }
+});
 
 $("#quoteForm").addEventListener("submit", async e => {
   e.preventDefault();

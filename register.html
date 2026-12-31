@@ -65,6 +65,8 @@
         <div class="field"><label for="licenseNumber">Number</label><input id="licenseNumber" name="licenseNumber" placeholder="License, EIN, resale or VAT number"></div>
       </div>
 
+      <div class="field"><div class="checks"><label><input type="checkbox" id="stockEmails"> Email me when new stock is added (once a day at most)</label></div></div>
+
       <button type="submit" class="btn btn-black btn-block" id="submitBtn">Create account</button>
       <div class="msg" id="formMsg" role="status"></div>
       <p class="form-note">Already have an account? <a href="login.html">Sign in</a></p>
@@ -74,7 +76,7 @@
 
 <script type="module">
 import { configured, auth, db, $, initHeader, notConfiguredNotice, fillOptions, fillChecks, checkedValues,
-  showMsg, friendlyError, notifySales, settle, BUSINESS_TYPES, VOLUMES, GRADES, LICENSE_TYPES } from "./portal.js?v=4";
+  showMsg, friendlyError, notifySales, settle, saveAlert, BUSINESS_TYPES, VOLUMES, GRADES, LICENSE_TYPES } from "./portal.js?v=5";
 import { createUserWithEmailAndPassword, updateProfile, sendEmailVerification }
   from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -123,6 +125,8 @@ form.addEventListener("submit", async e => {
     };
     await setDoc(doc(db, "users", cred.user.uid), profile);
     btn.textContent = "Finishing up…";
+    const alertChoice = $("#stockEmails").checked
+      ? saveAlert(cred.user, true).catch(err => console.error("stock emails", err)) : null;
     const verify = sendEmailVerification(cred.user).catch(err => console.error("verification email", err));
     const salesEmail = notifySales("New trade account: " + profile.businessName, {
       Business: profile.businessName, Contact: profile.contactName, Email: email, Phone: profile.phone,
@@ -132,7 +136,7 @@ form.addEventListener("submit", async e => {
         ? `${profile.licenseType || "Number"}: ${profile.licenseNumber}` : "Not provided",
       Notes: profile.notes
     });
-    await settle([verify, salesEmail]);
+    await settle([verify, salesEmail, alertChoice]);
     location.href = "account.html?welcome=1";
   } catch (err) {
     console.error(err);
